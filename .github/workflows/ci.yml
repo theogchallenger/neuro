@@ -18,5 +18,7 @@ jobs:
         run: pip install -e .
       - name: Run 1-command Neuro verification suite
         run: python3 -m brain_memory.verify
-      - name: Run core unit tests
-        run: python3 -m unittest tests/test_living_neuron.py -v
+      - name: Run core & MCP unit tests
+        run: python3 -m unittest tests/test_living_neuron.py tests/test_mcp_server.py -v
+      - name: Run offline 10k-line MCP token-savings benchmark
+        run: python3 benchmarks/token_benchmark.py

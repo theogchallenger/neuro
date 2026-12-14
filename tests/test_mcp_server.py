@@ -1,0 +1,68 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class TestNeuroMCPServer(unittest.TestCase):
+    def test_mcp_persistence_multi_recall_and_abstention(self) -> None:
+        tmp_store = os.path.join(tempfile.gettempdir(), "neuro_unittest_mcp.json")
+        if os.path.exists(tmp_store):
+            os.remove(tmp_store)
+
+        env = os.environ.copy()
+        env["NEURO_STORE_PATH"] = tmp_store
+
+        def run_rpc(requests):
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "brain_memory.mcp_server"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=env,
+            )
+            out, err = proc.communicate("\n".join(json.dumps(r) for r in requests) + "\n", timeout=15)
+            self.assertEqual(proc.returncode, 0, msg=err)
+            return [json.loads(line) for line in out.strip().splitlines() if line.strip()]
+
+        try:
+            r1 = run_rpc([
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+                    "name": "neuro_remember",
+                    "arguments": {"text": "Project Orion uses Go.\nProject Orion lead is Kabir.\nProject Orion uses ClickHouse.\nUser Atul lives in Jaipur.\nBackup server runs on port 9443."}
+                }},
+            ])
+            tools = [t["name"] for t in r1[1]["result"]["tools"]]
+            self.assertIn("neuro_remember", tools)
+            self.assertIn("neuro_recall", tools)
+            rem = json.loads(r1[2]["result"]["content"][0]["text"])
+            self.assertEqual(rem["added_neurons"], 5)
+            self.assertEqual(rem["llm_tokens_used"], 0)
+
+            r2 = run_rpc([
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "neuro_stats", "arguments": {}}},
+                {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "neuro_recall", "arguments": {"query": "Tell me about Project Orion"}}},
+                {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "neuro_recall", "arguments": {"query": "What is the recipe for pizza?"}}},
+            ])
+            stats = json.loads(r2[1]["result"]["content"][0]["text"])
+            known = json.loads(r2[2]["result"]["content"][0]["text"])
+            unk = json.loads(r2[3]["result"]["content"][0]["text"])
+
+            self.assertEqual(stats["neurons_allocated"], 5)
+            self.assertEqual(known["matched_count"], 3)
+            self.assertFalse(known["abstained"])
+            self.assertEqual(known["llm_tokens_used"], 0)
+            self.assertTrue(unk["abstained"])
+        finally:
+            if os.path.exists(tmp_store):
+                os.remove(tmp_store)
+
+
+if __name__ == "__main__":
+    unittest.main()
