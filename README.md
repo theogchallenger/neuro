@@ -11,7 +11,30 @@
 
 ---
 
-## Quickstart (3 Lines of Python)
+## 1-Command Download & Install
+
+Install directly with `pip` (only requires Python 3.9+ and `numpy`):
+
+```bash
+pip install git+https://github.com/theogchallenger/neuro.git
+neuro-verify
+```
+
+`neuro-verify` runs live on your CPU (`0` API keys, `0` LLMs) and checks:
+1. **Single-Cell Nonlinear Logic (`dCaAP` XOR):** `4/4 (100%)` in a single neuron (`0` hidden layers).
+2. **`1,024` Living Biophysical Neurons on CPU:** `~2.5–3.5 ms/step` (`HodgkinHuxleyHumanSoma` + `ConductanceDendrite` + `ATP`).
+3. **`10,000`-Line Episodic Ingest & Needle Recall:** Sub-second recall + clean abstention (`0` LLMs).
+
+## Run the Interactive Local Platform
+
+```bash
+git clone https://github.com/theogchallenger/neuro.git && cd neuro
+pip install -e . && python3 neuro_sensory_demo.py
+```
+
+Then open **http://127.0.0.1:8765** in your browser.
+
+## 3-Line Python Quickstart
 
 ```python
 from brain_memory.neuro_plugin import NeuroMemoryPlugin
@@ -21,24 +44,14 @@ neuro.observe("I live in Jaipur. My Wi-Fi password is BlueSky99.")
 print(neuro.wake("What is my Wi-Fi password?"))
 ```
 
-## Verify Everything Locally in 1 Command
+## Repo Map (What Matters)
 
-```bash
-pip install -e .
-python3 -m brain_memory.verify
-```
-
-This runs live on your CPU (`0` API keys, `0` LLMs) and verifies:
-1. **Single-Cell Nonlinear Logic (`dCaAP` XOR):** `4/4 (100%)` in a single neuron (`0` hidden layers).
-2. **`1,024` Living Biophysical Neurons on CPU:** `~2.5–3.5 ms/step` (`HodgkinHuxleyHumanSoma` + `ConductanceDendrite` + `ATP`).
-3. **`10,000`-Line Episodic Ingest & Needle Recall:** Sub-second recall + clean abstention (`0` LLMs).
-
-## Run the Interactive Local Platform
-
-```bash
-python3 neuro_sensory_demo.py
-# Open http://127.0.0.1:8765
-```
+| Path | What it is |
+| :--- | :--- |
+| `brain_memory/neuro_plugin.py` | Main Python API (`observe`, `wake`) |
+| `brain_memory/verify.py` | 1-command CPU benchmark runner (`neuro-verify`) |
+| `neuro_sensory_demo.py` | Interactive local Web UI (`http://127.0.0.1:8765`) |
+| `tests/` | Unit & integration tests (`pytest`) |
 
 ## Verified Benchmarks
 

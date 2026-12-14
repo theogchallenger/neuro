@@ -1,6 +1,5 @@
 .env
 .env.*
-.intentgate_skip_memory.json
 .digital_brain.db
 *.db
 __pycache__/
@@ -16,3 +15,8 @@ INTERNSHIP_SCOUT_AUTOMATION.md
 BRAIN_MEMORY_CODE_REVIEW.py
 BRAIN_MEMORY_RESEARCH.md
 WHAT_TO_CREATE_NEW.md
+NEURO_LAUNCH_DOSSIER.*
+NEURO_LAUNCH_PAGE_COPY.*
+NEURO_STARTUP_LAUNCH_KIT.*
+neuro_logo.png
+neuro_cover.png
