@@ -8,23 +8,66 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-from .neuro_plugin import NeuroMemoryPlugin
+from .hippocampus import BiophysicalHippocampalMemory
 
 
 DEFAULT_STORE = Path(os.environ.get("NEURO_STORE_PATH", str(Path.home() / ".neuro" / "memory.json")))
+_STOP_WORDS = {
+    "what", "when", "where", "which", "who", "whom", "whose", "why", "how",
+    "tell", "about", "everything", "the", "is", "are", "was", "were", "and",
+    "for", "with", "that", "this", "from", "have", "has", "had",
+}
 
 
 class PersistentNeuroMCP:
-    """Wraps NeuroMemoryPlugin with atomic local JSON persistence."""
+    """Biophysical Hippocampal Memory MCP server with atomic local JSON persistence."""
 
-    def __init__(self, store_path: Path = DEFAULT_STORE) -> None:
+    def __init__(self, store_path: Path = DEFAULT_STORE, abstain_mv: float = 2.5) -> None:
         self.store_path = store_path
-        self.plugin = NeuroMemoryPlugin()
+        self.abstain_mv = abstain_mv
+        self.mem = BiophysicalHippocampalMemory()
+        self._seen_texts: set[str] = set()
+        self._turn_idx = 0
         self._load()
+
+    @staticmethod
+    def _split_clauses(text: str) -> List[str]:
+        parts = [p.strip() for p in re.split(r"[\n;]+|(?<=[.!?])\s+", text) if p.strip()]
+        out: List[str] = []
+        for p in parts:
+            if len(p) > 65:
+                sub = [s.strip() for s in re.split(r",\s+and\s+|(?<!\d),\s+(?!\d)", p) if len(s.strip()) >= 4]
+                out.extend(sub if sub else [p])
+            else:
+                out.append(p)
+        return out or [text]
+
+    @staticmethod
+    def _content_overlap(query: str, text: str) -> int:
+        qw = {w for w in re.findall(r"[a-z0-9]{3,}", query.lower()) if w not in _STOP_WORDS}
+        tw = {w for w in re.findall(r"[a-z0-9]{3,}", text.lower()) if w not in _STOP_WORDS}
+        return len(qw & tw)
+
+    def _observe(self, text: str, session_id: str = "antigravity") -> int:
+        clean = (text or "").strip()
+        if not clean:
+            return 0
+        added = 0
+        for clause in self._split_clauses(clean):
+            if clause in self._seen_texts:
+                continue
+            ep_idx = self.mem.absorb_turn(clause, session_id=session_id, turn_idx=self._turn_idx)
+            if ep_idx >= 0:
+                self._seen_texts.add(clause)
+                self._turn_idx += 1
+                added += 1
+        return added
 
     def _load(self) -> None:
         if not self.store_path.exists():
@@ -35,7 +78,7 @@ class PersistentNeuroMCP:
                 text = str(item.get("text", "")).strip()
                 session_id = str(item.get("session_id", "antigravity"))
                 if text:
-                    self.plugin.observe(text, session_id=session_id)
+                    self._observe(text, session_id=session_id)
         except Exception:
             pass
 
@@ -47,37 +90,87 @@ class PersistentNeuroMCP:
                 "text": str(meta.get("text", "")),
                 "session_id": str(meta.get("session_id", "antigravity")),
             }
-            for idx, meta in enumerate(self.plugin.mem.episode_meta)
+            for idx, meta in enumerate(self.mem.episode_meta)
         ]
         tmp_path = self.store_path.with_suffix(".tmp")
         tmp_path.write_text(json.dumps({"episodes": episodes}, indent=2), encoding="utf-8")
         tmp_path.replace(self.store_path)
 
     def remember(self, text: str, session_id: str = "antigravity") -> Dict[str, Any]:
-        added = self.plugin.observe(text, session_id=session_id)
+        added = self._observe(text, session_id=session_id)
         if added > 0:
             self._save()
         return {
             "added_neurons": added,
-            "total_neurons": len(self.plugin.mem.episode_meta),
+            "total_neurons": len(self.mem.episode_meta),
             "llm_tokens_used": 0,
             "store_path": str(self.store_path),
         }
 
     def recall(self, query: str, top_k: int = 12) -> Dict[str, Any]:
-        res = self.plugin.wake(query, top_k=top_k)
-        res["total_neurons"] = len(self.plugin.mem.episode_meta)
-        res["llm_tokens_used"] = 0
-        return res
+        t0 = time.perf_counter()
+        total = len(self.mem.episode_meta)
+        if not self.mem.episode_meta or not (query or "").strip():
+            return {
+                "hits": [],
+                "answer": "",
+                "matched_count": 0,
+                "abstained": True,
+                "recall_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                "total_neurons": total,
+                "llm_tokens_used": 0,
+            }
+
+        pool_k = min(total, max(top_k, 1))
+        raw_hits = self.mem.recall(query, top_k=pool_k, use_ca3_hop=False)
+        best_mv = float(raw_hits[0]["score_mv"]) if raw_hits else 0.0
+        if not raw_hits or best_mv < self.abstain_mv:
+            return {
+                "hits": [],
+                "answer": "",
+                "matched_count": 0,
+                "abstained": True,
+                "recall_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                "total_neurons": total,
+                "llm_tokens_used": 0,
+            }
+
+        co_fire_mv = max(1.2, best_mv * 0.45)
+        kept = []
+        seen_texts = set()
+        for h in raw_hits:
+            mv = float(h["score_mv"])
+            txt = str(h["text"]).strip()
+            has_overlap = self._content_overlap(query, txt) > 0
+            if mv < self.abstain_mv and not (has_overlap and mv >= co_fire_mv):
+                continue
+            if txt in seen_texts:
+                continue
+            seen_texts.add(txt)
+            kept.append({"neuron_id": int(h["ep_idx"]), "score_mv": mv, "text": txt})
+
+        return {
+            "hits": kept,
+            "answer": " ".join(item["text"] for item in kept),
+            "matched_count": len(kept),
+            "abstained": len(kept) == 0,
+            "recall_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            "total_neurons": total,
+            "llm_tokens_used": 0,
+        }
 
     def stats(self) -> Dict[str, Any]:
-        st = self.plugin.stats()
-        st["store_path"] = str(self.store_path)
-        st["llm_tokens_used"] = 0
-        return st
+        return {
+            "neurons_allocated": len(self.mem.episode_meta),
+            "abstain_mv": self.abstain_mv,
+            "store_path": str(self.store_path),
+            "llm_tokens_used": 0,
+        }
 
     def reset(self) -> Dict[str, Any]:
-        self.plugin = NeuroMemoryPlugin()
+        self.mem = BiophysicalHippocampalMemory()
+        self._seen_texts = set()
+        self._turn_idx = 0
         if self.store_path.exists():
             self.store_path.unlink()
         return {"cleared": True, "total_neurons": 0, "store_path": str(self.store_path)}

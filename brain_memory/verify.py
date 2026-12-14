@@ -6,12 +6,15 @@ Run:
 
 from __future__ import annotations
 
+import os
+import tempfile
 import time
+from pathlib import Path
 import numpy as np
 
 from .hippocampus import BiophysicalHippocampalMemory
 from .human_neuron import HumanCorticalNeuron
-from .neuro_plugin import NeuroMemoryPlugin
+from .mcp_server import PersistentNeuroMCP
 from .vectorized_cortex import VectorizedHumanCorticalPopulation
 
 
@@ -60,10 +63,15 @@ def verify_episodic_10k_and_abstention() -> None:
     hit = mem.recall("What is the critical override code for vault alpha?", top_k=1, use_ca3_hop=False)[0]
     recall_ms = (time.perf_counter() - t1) * 1000.0
 
-    # Also verify NeuroMemoryPlugin standalone
-    plug = NeuroMemoryPlugin(abstain_mv=2.5)
-    plug.observe("My Wi-Fi password is BlueSky99.")
-    w = plug.wake("What is my Wi-Fi password?", top_k=1)
+    # Also verify PersistentNeuroMCP standalone
+    tmp_store = Path(tempfile.gettempdir()) / "neuro_verify_mcp.json"
+    if tmp_store.exists():
+        tmp_store.unlink()
+    mcp = PersistentNeuroMCP(store_path=tmp_store, abstain_mv=2.5)
+    mcp.remember("My Wi-Fi password is BlueSky99.")
+    w = mcp.recall("What is my Wi-Fi password?", top_k=1)
+    if tmp_store.exists():
+        tmp_store.unlink()
 
     print(f"[3/3] 10,000-Line CPU Ingest & Recall: {ingest_s:.2f}s ingest | {recall_ms:.1f} ms recall -> '{hit['text']}' ({hit['score_mv']} mV)")
     assert "994411" in str(hit["text"])

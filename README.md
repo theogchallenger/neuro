@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT License" />
 </p>
 
-**Neuro** is a zero-LLM-token memory layer for AI agents. Unlike vector/LLM memory systems (such as Mem0) that burn extraction LLM calls and embedding tokens on every write, Neuro stores, updates contradictions, recalls across multiple neurons, and abstains on unknown queries **100% on CPU with 0 LLM tokens**.
+**Neuro** is a zero-LLM-token **MCP memory server** for AI agents (Claude, Cursor, Antigravity, Gemini CLI). Unlike vector/LLM memory systems (such as Mem0) that burn extraction LLM calls and embedding tokens on every write, Neuro stores, updates contradictions, recalls across multiple neurons, and abstains on unknown queries **100% on CPU with 0 LLM tokens**.
 
 Your LLM only spends tokens when it actually needs to reason over the woken memories.
 
@@ -86,18 +86,7 @@ neuro-verify
 
 </details>
 
-### 3. Python SDK (3 Lines)
-
-```python
-from brain_memory.neuro_plugin import NeuroMemoryPlugin
-
-neuro = NeuroMemoryPlugin()
-neuro.observe("Project Orion uses Go. Database is ClickHouse. Lead is Kabir.")
-res = neuro.wake("Summarize Project Orion")  # 0 LLM tokens, wakes all 3 neurons
-print(res["answer"])
-```
-
-### 4. Interactive Playground (Optional Local Web UI)
+### 3. Interactive Playground (Optional Local Web UI)
 
 ```bash
 git clone https://github.com/theogchallenger/neuro.git && cd neuro
@@ -126,7 +115,6 @@ neuro/
 │   └── token_benchmark.py      # Reproducible 10 & 10k-line MCP token benchmark
 ├── brain_memory/
 │   ├── mcp_server.py           # Persistent stdio MCP server (neuro-mcp)
-│   ├── neuro_plugin.py         # Python SDK (observe, wake, stats)
 │   ├── hippocampus.py          # Biophysical episodic cortex & CA3 links
 │   ├── verify.py               # 1-command CPU verification suite (neuro-verify)
 │   └── ...                     # Dendritic biophysics & cortical layers
