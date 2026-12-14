@@ -12,6 +12,7 @@ dependencies = ["numpy>=1.22"]
 
 [project.scripts]
 neuro-verify = "brain_memory.verify:main"
+neuro-mcp = "brain_memory.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["brain_memory*"]

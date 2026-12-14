@@ -60,24 +60,61 @@ class NeuroMemoryPlugin:
                 added += self.observe(content, session_id=session_id)
         return added
 
-    def wake(self, query: str, top_k: int = 2) -> Dict[str, object]:
-        """Wake only neurons matching query above abstain_mv; returns empty list if unknown."""
+    @staticmethod
+    def _content_overlap(query: str, text: str) -> int:
+        stop = {"what", "when", "where", "which", "who", "whom", "whose", "why", "how", "tell", "about", "everything", "the", "is", "are", "was", "were", "and", "for", "with", "that", "this", "from", "have", "has", "had"}
+        qw = {w for w in re.findall(r"[a-z0-9]{3,}", query.lower()) if w not in stop}
+        tw = {w for w in re.findall(r"[a-z0-9]{3,}", text.lower()) if w not in stop}
+        return len(qw & tw)
+
+    def wake(self, query: str, top_k: int = 12) -> Dict[str, object]:
+        """Wake all neurons matching query above threshold and synthesize their combined answer."""
         t0 = time.perf_counter()
         if not self.mem.episode_meta or not (query or "").strip():
-            return {"hits": [], "abstained": True, "recall_ms": round((time.perf_counter() - t0) * 1000.0, 2)}
-
-        raw_hits = self.mem.recall(query, top_k=top_k, use_ca3_hop=False)
-        kept = [
-            {
-                "neuron_id": int(h["ep_idx"]),
-                "score_mv": float(h["score_mv"]),
-                "text": str(h["text"]),
+            return {
+                "hits": [],
+                "answer": "",
+                "matched_count": 0,
+                "abstained": True,
+                "recall_ms": round((time.perf_counter() - t0) * 1000.0, 2),
             }
-            for h in raw_hits
-            if float(h["score_mv"]) >= self.abstain_mv
-        ]
+
+        pool_k = min(len(self.mem.episode_meta), max(top_k, 1))
+        raw_hits = self.mem.recall(query, top_k=pool_k, use_ca3_hop=False)
+        best_mv = float(raw_hits[0]["score_mv"]) if raw_hits else 0.0
+        if not raw_hits or best_mv < self.abstain_mv:
+            return {
+                "hits": [],
+                "answer": "",
+                "matched_count": 0,
+                "abstained": True,
+                "recall_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            }
+
+        co_fire_mv = max(1.2, best_mv * 0.45)
+        kept = []
+        seen_texts = set()
+        for h in raw_hits:
+            mv = float(h["score_mv"])
+            txt = str(h["text"]).strip()
+            has_overlap = self._content_overlap(query, txt) > 0
+            if mv < self.abstain_mv and not (has_overlap and mv >= co_fire_mv):
+                continue
+            if txt in seen_texts:
+                continue
+            seen_texts.add(txt)
+            kept.append(
+                {
+                    "neuron_id": int(h["ep_idx"]),
+                    "score_mv": mv,
+                    "text": txt,
+                }
+            )
+        combined = " ".join(item["text"] for item in kept)
         return {
             "hits": kept,
+            "answer": combined,
+            "matched_count": len(kept),
             "abstained": len(kept) == 0,
             "recall_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         }

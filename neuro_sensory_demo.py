@@ -13,6 +13,7 @@ import json
 import os
 import re
 import time
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -140,26 +141,15 @@ class LiveNeuroPlatform:
             snap["last_event"] = event
             return snap
 
-    def compare_with_llm(self, question: str) -> Dict[str, object]:
-        clean = (question or "").strip()
-        if not clean:
-            raise ValueError("Please type a question to compare!")
+    @staticmethod
+    def _dg_content_overlap(question: str, candidate: str) -> int:
+        q_words = {w for w in re.findall(r"[a-z0-9]{3,}", question.lower()) if w not in _Q_STOP}
+        c_words = {w for w in re.findall(r"[a-z0-9]{3,}", candidate.lower()) if w not in _Q_STOP}
+        return len(q_words & c_words)
 
-        with self.lock:
-            all_facts = [
-                str(m["text"]) for i, m in enumerate(self.mem.episode_meta)
-                if i not in self.superseded_ids
-            ]
-            t0 = time.perf_counter()
-            raw_hits = self.mem.recall(clean, top_k=8, use_ca3_hop=False) if self.mem.episode_meta else []
-            hits = [h for h in raw_hits if int(h["ep_idx"]) not in self.superseded_ids]
-            neuro_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            top = hits[0] if hits else None
-            best_mv = float(top["score_mv"]) if top else 0.0
-            neuro_abstained = (top is None) or (best_mv < ABSTAIN_MV)
-            neuro_text = str(top["text"]) if (top and not neuro_abstained) else ""
-
-        api_key = os.environ.get("GEMINI_API_KEY", "")
+    @staticmethod
+    def _resolve_gemini_key(override_key: str = "") -> str:
+        api_key = (override_key or "").strip() or os.environ.get("GEMINI_API_KEY", "").strip()
         if not api_key:
             env_path = Path(__file__).resolve().parent / ".env"
             if env_path.exists():
@@ -168,58 +158,104 @@ class LiveNeuroPlatform:
                         api_key = line.split("=", 1)[1].strip().strip('"').strip("'")
                         break
         if not api_key:
-            raise ValueError("GEMINI_API_KEY not found in environment or .env")
-
-        def call_gemini(system_p: str, user_p: str) -> Dict[str, object]:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key={api_key}"
-            body = json.dumps({
-                "systemInstruction": {"parts": [{"text": system_p}]},
-                "contents": [{"role": "user", "parts": [{"text": user_p}]}],
-                "generationConfig": {"temperature": 0.1},
-            }).encode("utf-8")
-            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
-            parts = (raw.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
-            txt = "".join(p.get("text", "") for p in parts).strip()
-            meta = raw.get("usageMetadata") or {}
-            return {
-                "answer": txt,
-                "tokens": {
-                    "input_tokens": int(meta.get("promptTokenCount", 0)),
-                    "output_tokens": int(meta.get("candidatesTokenCount", 0)),
-                    "total_tokens": int(meta.get("totalTokenCount", 0)),
-                },
-            }
-
-        sys_p = "Answer the user's question concisely using ONLY the provided context. If the answer is not in the context, reply exactly: I don't know."
-        recent_ctx = "\n".join(all_facts[-2:]) if all_facts else "(empty)"
-        full_ctx = "\n".join(all_facts) if all_facts else "(empty)"
-        neuro_ctx = neuro_text if neuro_text else "(Neuro abstained: no relevant memory)"
-
-        r_alone = call_gemini(sys_p, f"Context:\n{recent_ctx}\n\nQuestion: {clean}")
-        r_full = call_gemini(sys_p, f"Context:\n{full_ctx}\n\nQuestion: {clean}")
-        r_neuro = call_gemini(sys_p, f"Context:\n{neuro_ctx}\n\nQuestion: {clean}")
-
-        return {
-            "question": clean,
-            "facts_count": len(all_facts),
-            "pure_neuro": {
-                "answer": "I don't know (Abstained)" if neuro_abstained else neuro_text,
-                "score_mv": round(best_mv, 3),
-                "cpu_ms": neuro_ms,
-                "tokens": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
-            },
-            "gemini_recent_only": r_alone,
-            "gemini_full_history": r_full,
-            "gemini_plus_neuro": r_neuro,
-        }
+            raise ValueError("GEMINI_API_KEY not found (paste your key or set it in .env)")
+        return api_key
 
     @staticmethod
-    def _dg_content_overlap(question: str, candidate: str) -> int:
-        q_words = {w for w in re.findall(r"[a-z0-9]{3,}", question.lower()) if w not in _Q_STOP}
-        c_words = {w for w in re.findall(r"[a-z0-9]{3,}", candidate.lower()) if w not in _Q_STOP}
-        return len(q_words & c_words)
+    def _call_gemini(api_key: str, system_p: str, user_p: str) -> Dict[str, object]:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key={api_key}"
+        body = json.dumps({
+            "systemInstruction": {"parts": [{"text": system_p}]},
+            "contents": [{"role": "user", "parts": [{"text": user_p}]}],
+            "generationConfig": {"temperature": 0.1},
+        }).encode("utf-8")
+        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        parts = (raw.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+        txt = "".join(p.get("text", "") for p in parts).strip()
+        meta = raw.get("usageMetadata") or {}
+        return {
+            "answer": txt,
+            "tokens": {
+                "input_tokens": int(meta.get("promptTokenCount", 0)),
+                "output_tokens": int(meta.get("candidatesTokenCount", 0)),
+                "total_tokens": int(meta.get("totalTokenCount", 0)),
+            },
+        }
+
+    def _recall_active_locked(self, clean: str) -> Dict[str, object]:
+        t0 = time.perf_counter()
+        if not self.mem.episode_meta:
+            return {
+                "no_knowledge": True,
+                "abstained": True,
+                "answer": "",
+                "winner": -1,
+                "matched_ids": [],
+                "matched_neurons": [],
+                "top3": [],
+                "best_mv": 0.0,
+                "step_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            }
+
+        pool_k = min(len(self.mem.episode_meta), 64)
+        raw_hits = self.mem.recall(clean, top_k=pool_k, use_ca3_hop=False)
+        hits = [h for h in raw_hits if int(h["ep_idx"]) not in self.superseded_ids]
+        dt_ms = (time.perf_counter() - t0) * 1000.0
+        top = hits[0] if hits else None
+        best_mv = float(top["score_mv"]) if top else 0.0
+        dg_reject = (
+            top is not None
+            and best_mv < 4.5
+            and self._dg_content_overlap(clean, str(top["text"])) == 0
+        )
+        abstained = (top is None) or (best_mv < ABSTAIN_MV) or dg_reject
+
+        active_hits = []
+        if not abstained:
+            co_fire_mv = max(1.2, best_mv * 0.45)
+            seen_texts = set()
+            for h in hits:
+                mv = float(h["score_mv"])
+                txt = str(h["text"]).strip()
+                overlap = self._dg_content_overlap(clean, txt)
+                if mv < ABSTAIN_MV and not (overlap > 0 and mv >= co_fire_mv):
+                    continue
+                if mv < 4.5 and overlap == 0:
+                    continue
+                if txt in seen_texts:
+                    continue
+                seen_texts.add(txt)
+                active_hits.append(h)
+
+        if abstained or not active_hits:
+            combined_answer = ""
+            matched_ids = []
+        elif len(active_hits) == 1:
+            combined_answer = str(active_hits[0]["text"])
+            matched_ids = [int(active_hits[0]["ep_idx"])]
+        else:
+            combined_answer = " ".join(str(h["text"]).strip() for h in active_hits)
+            matched_ids = [int(h["ep_idx"]) for h in active_hits]
+
+        return {
+            "no_knowledge": False,
+            "abstained": abstained,
+            "answer": combined_answer,
+            "winner": -1 if abstained else int(top["ep_idx"]),
+            "matched_ids": matched_ids,
+            "matched_neurons": [
+                {"neuron": int(h["ep_idx"]), "score_mv": float(h["score_mv"]), "text": str(h["text"])}
+                for h in active_hits
+            ],
+            "top3": [
+                {"neuron": int(h["ep_idx"]), "score_mv": float(h["score_mv"]), "text": str(h["text"])}
+                for h in hits[:3]
+            ],
+            "best_mv": round(best_mv, 3),
+            "step_ms": round(dt_ms, 2),
+        }
 
     def ask_question(self, question: str) -> Dict[str, object]:
         clean = (question or "").strip()
@@ -227,51 +263,96 @@ class LiveNeuroPlatform:
             raise ValueError("Please type a question to ask Neuro!")
 
         with self.lock:
-            t0 = time.perf_counter()
-            if not self.mem.episode_meta:
-                dt_ms = (time.perf_counter() - t0) * 1000.0
-                event = {
-                    "mode": "ASK",
-                    "no_knowledge": True,
-                    "abstained": True,
-                    "question": clean,
-                    "answer": "",
-                    "winner": -1,
-                    "score_mv": 0.0,
-                    "top3": [],
-                    "step_ms": round(dt_ms, 2),
-                }
+            rec = self._recall_active_locked(clean)
+            event = {
+                "mode": "ASK",
+                "no_knowledge": rec["no_knowledge"],
+                "abstained": rec["abstained"],
+                "question": clean,
+                "answer": rec["answer"],
+                "winner": rec["winner"],
+                "matched_ids": rec["matched_ids"],
+                "matched_count": len(rec["matched_ids"]),
+                "score_mv": rec["best_mv"],
+                "matched_neurons": rec["matched_neurons"],
+                "top3": rec["top3"],
+                "step_ms": rec["step_ms"],
+            }
+            self.history = ([event] + self.history)[:10]
+            snap = self._snapshot_locked()
+            snap["last_event"] = event
+            return snap
+
+    def ask_with_llm(self, question: str, api_key: str = "") -> Dict[str, object]:
+        """Zero-Token Memory Router: Neuro retrieves active neurons on CPU (0 tokens),
+        skips the paid LLM completely on unknown queries, and sends only woken neurons when reasoning is needed."""
+        clean = (question or "").strip()
+        if not clean:
+            raise ValueError("Please type a question to ask Neuro + Gemini!")
+
+        with self.lock:
+            total_neurons = len(self.mem.episode_meta)
+            all_facts = [
+                str(m["text"]) for i, m in enumerate(self.mem.episode_meta)
+                if i not in self.superseded_ids
+            ]
+            rec = self._recall_active_locked(clean)
+
+        full_chars = sum(len(f) for f in all_facts)
+        if rec["abstained"] or not rec["matched_neurons"]:
+            event = {
+                "mode": "ASK_LLM",
+                "no_knowledge": rec["no_knowledge"],
+                "abstained": True,
+                "llm_skipped": True,
+                "question": clean,
+                "answer": "",
+                "winner": -1,
+                "matched_ids": [],
+                "matched_count": 0,
+                "total_neurons": total_neurons,
+                "score_mv": rec["best_mv"],
+                "step_ms": rec["step_ms"],
+                "tokens": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
+                "context_saved_pct": 100.0,
+            }
+            with self.lock:
                 self.history = ([event] + self.history)[:10]
                 snap = self._snapshot_locked()
                 snap["last_event"] = event
                 return snap
 
-            raw_hits = self.mem.recall(clean, top_k=8, use_ca3_hop=False)
-            hits = [h for h in raw_hits if int(h["ep_idx"]) not in self.superseded_ids][:3]
-            dt_ms = (time.perf_counter() - t0) * 1000.0
-            top = hits[0] if hits else None
-            best_mv = float(top["score_mv"]) if top else 0.0
-            dg_reject = (
-                top is not None
-                and best_mv < 4.5
-                and self._dg_content_overlap(clean, str(top["text"])) == 0
-            )
-            abstained = (top is None) or (best_mv < ABSTAIN_MV) or dg_reject
+        resolved_key = self._resolve_gemini_key(api_key)
+        woken_lines = [f"[Neuron #{m['neuron']}] {m['text']}" for m in rec["matched_neurons"]]
+        woken_ctx = "\n".join(woken_lines)
+        sent_chars = sum(len(str(m["text"])) for m in rec["matched_neurons"])
+        saved_pct = round(max(0.0, (1.0 - (sent_chars / max(full_chars, 1))) * 100.0), 1)
 
-            event = {
-                "mode": "ASK",
-                "no_knowledge": False,
-                "abstained": abstained,
-                "question": clean,
-                "answer": "" if abstained else str(top["text"]),
-                "winner": -1 if abstained else int(top["ep_idx"]),
-                "score_mv": round(best_mv, 3),
-                "top3": [
-                    {"neuron": int(h["ep_idx"]), "score_mv": float(h["score_mv"]), "text": str(h["text"])}
-                    for h in hits
-                ],
-                "step_ms": round(dt_ms, 2),
-            }
+        sys_p = (
+            "You are the reasoning voice for Neuro (a biophysical memory cortex). "
+            "Synthesize a clear, direct, intelligent answer using ONLY the woken neuron memories below. "
+            "If the memories don't contain the answer, say: I don't know."
+        )
+        llm_res = self._call_gemini(resolved_key, sys_p, f"Woken Memories:\n{woken_ctx}\n\nQuestion: {clean}")
+
+        event = {
+            "mode": "ASK_LLM",
+            "no_knowledge": False,
+            "abstained": False,
+            "llm_skipped": False,
+            "question": clean,
+            "answer": llm_res["answer"],
+            "winner": rec["winner"],
+            "matched_ids": rec["matched_ids"],
+            "matched_count": len(rec["matched_ids"]),
+            "total_neurons": total_neurons,
+            "score_mv": rec["best_mv"],
+            "matched_neurons": rec["matched_neurons"],
+            "step_ms": rec["step_ms"],
+            "tokens": llm_res["tokens"],
+            "context_saved_pct": saved_pct,
+        }
+        with self.lock:
             self.history = ([event] + self.history)[:10]
             snap = self._snapshot_locked()
             snap["last_event"] = event
@@ -287,64 +368,28 @@ class LiveNeuroPlatform:
                 str(m["text"]) for i, m in enumerate(self.mem.episode_meta)
                 if i not in self.superseded_ids
             ]
-            t0 = time.perf_counter()
-            raw_hits = self.mem.recall(clean, top_k=8, use_ca3_hop=False) if self.mem.episode_meta else []
-            hits = [h for h in raw_hits if int(h["ep_idx"]) not in self.superseded_ids]
-            neuro_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            top = hits[0] if hits else None
-            best_mv = float(top["score_mv"]) if top else 0.0
-            neuro_abstained = (top is None) or (best_mv < ABSTAIN_MV)
-            neuro_text = str(top["text"]) if (top and not neuro_abstained) else ""
+            rec = self._recall_active_locked(clean)
 
-        api_key = os.environ.get("GEMINI_API_KEY", "")
-        if not api_key:
-            env_path = Path(__file__).resolve().parent / ".env"
-            if env_path.exists():
-                for line in env_path.read_text(encoding="utf-8").splitlines():
-                    if line.strip().startswith("GEMINI_API_KEY="):
-                        api_key = line.split("=", 1)[1].strip().strip('"').strip("'")
-                        break
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY not found in environment or .env")
-
-        def call_gemini(system_p: str, user_p: str) -> Dict[str, object]:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key={api_key}"
-            body = json.dumps({
-                "systemInstruction": {"parts": [{"text": system_p}]},
-                "contents": [{"role": "user", "parts": [{"text": user_p}]}],
-                "generationConfig": {"temperature": 0.1},
-            }).encode("utf-8")
-            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
-            parts = (raw.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
-            txt = "".join(p.get("text", "") for p in parts).strip()
-            meta = raw.get("usageMetadata") or {}
-            return {
-                "answer": txt,
-                "tokens": {
-                    "input_tokens": int(meta.get("promptTokenCount", 0)),
-                    "output_tokens": int(meta.get("candidatesTokenCount", 0)),
-                    "total_tokens": int(meta.get("totalTokenCount", 0)),
-                },
-            }
+        api_key = self._resolve_gemini_key()
+        neuro_abstained = bool(rec["abstained"])
+        neuro_text = str(rec["answer"])
 
         sys_p = "Answer the user's question concisely using ONLY the provided context. If the answer is not in the context, reply exactly: I don't know."
         recent_ctx = "\n".join(all_facts[-2:]) if all_facts else "(empty)"
         full_ctx = "\n".join(all_facts) if all_facts else "(empty)"
         neuro_ctx = neuro_text if neuro_text else "(Neuro abstained: no relevant memory)"
 
-        r_alone = call_gemini(sys_p, f"Context:\n{recent_ctx}\n\nQuestion: {clean}")
-        r_full = call_gemini(sys_p, f"Context:\n{full_ctx}\n\nQuestion: {clean}")
-        r_neuro = call_gemini(sys_p, f"Context:\n{neuro_ctx}\n\nQuestion: {clean}")
+        r_alone = self._call_gemini(api_key, sys_p, f"Context:\n{recent_ctx}\n\nQuestion: {clean}")
+        r_full = self._call_gemini(api_key, sys_p, f"Context:\n{full_ctx}\n\nQuestion: {clean}")
+        r_neuro = self._call_gemini(api_key, sys_p, f"Context:\n{neuro_ctx}\n\nQuestion: {clean}")
 
         return {
             "question": clean,
             "facts_count": len(all_facts),
             "pure_neuro": {
                 "answer": "I don't know (Abstained)" if neuro_abstained else neuro_text,
-                "score_mv": round(best_mv, 3),
-                "cpu_ms": neuro_ms,
+                "score_mv": rec["best_mv"],
+                "cpu_ms": rec["step_ms"],
                 "tokens": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
             },
             "gemini_recent_only": r_alone,
@@ -397,9 +442,56 @@ class LiveNeuroPlatform:
             "cases": cases,
         }
 
+    def get_neurons(self, offset: int = 0, limit: int = 100, q: str = "") -> Dict[str, object]:
+        with self.lock:
+            total = len(self.mem.episode_meta)
+            limit = max(1, min(int(limit), 500))
+            offset = max(0, int(offset))
+            clean_q = (q or "").strip().lower()
+
+            if not clean_q:
+                filtered_total = total
+                start_rev = max(0, total - 1 - offset)
+                end_rev = max(-1, start_rev - limit)
+                indices = range(start_rev, end_rev, -1)
+            else:
+                id_match = re.fullmatch(r"#?(\d+)", clean_q)
+                if id_match:
+                    target_id = int(id_match.group(1))
+                    matched_indices = [target_id] if 0 <= target_id < total else []
+                else:
+                    matched_indices = [
+                        idx
+                        for idx in range(total - 1, -1, -1)
+                        if clean_q in str(self.mem.episode_meta[idx]["text"]).lower()
+                    ]
+                filtered_total = len(matched_indices)
+                indices = matched_indices[offset : offset + limit]
+
+            items = []
+            for idx in indices:
+                meta = self.mem.episode_meta[idx]
+                items.append(
+                    {
+                        "id": idx,
+                        "text": str(meta["text"]),
+                        "synapses": len(self.mem.sparse_weights[idx]),
+                        "superseded": idx in self.superseded_ids,
+                    }
+                )
+            return {
+                "total": total,
+                "filtered_total": filtered_total,
+                "offset": offset,
+                "limit": limit,
+                "has_prev": offset > 0,
+                "has_next": (offset + len(items)) < filtered_total,
+                "items": items,
+            }
+
     def _snapshot_locked(self) -> Dict[str, object]:
         total = len(self.mem.episode_meta)
-        start = max(0, total - 50)
+        start = max(0, total - 100)
         learned = []
         for idx in range(total - 1, start - 1, -1):
             meta = self.mem.episode_meta[idx]
@@ -653,9 +745,11 @@ HTML_PAGE = """<!doctype html>
 
       <h2>2. Ask Neuro Anything</h2>
       <input id="ask-input" type="text" placeholder="Ask a question (e.g. What is my lucky number?)" />
+      <input id="llm-key-input" type="password" placeholder="Optional Gemini API key (uses .env if blank)" style="margin-top:6px;font-size:12px;padding:7px 10px;" />
       <div class="btn-row">
         <button class="test" onclick="askNeuro()">Ask Neuro (0 LLM)</button>
-        <button class="primary" onclick="compareWithLlm()">Compare: With vs. Without Real Gemini</button>
+        <button class="primary" onclick="askNeuroWithLlm()">Ask Neuro + Gemini (Smart Brain)</button>
+        <button onclick="compareWithLlm()">Compare Tokens</button>
       </div>
       <div class="chips">
         <button onclick="quickAsk('What is my lucky number?')">What is my lucky number?</button>
@@ -685,6 +779,12 @@ HTML_PAGE = """<!doctype html>
       </div>
 
       <h2>Everything Saved Inside Neuro's Neurons</h2>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+        <input id="mem-search" type="text" placeholder="Search all neurons (text or #id)..." style="flex:1;min-width:180px;margin:0;padding:7px 10px;font-size:12.5px;" oninput="onMemSearch()" />
+        <button id="mem-prev" onclick="pageNeurons(-1)" style="padding:6px 10px;font-size:12px;">Prev 100</button>
+        <span id="mem-range" style="font-size:12px;color:var(--muted);min-width:110px;text-align:center;">0–0 of 0</span>
+        <button id="mem-next" onclick="pageNeurons(1)" style="padding:6px 10px;font-size:12px;">Next 100</button>
+      </div>
       <div id="mem-list" class="mem-list"></div>
 
       <details style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px;">
@@ -754,6 +854,22 @@ async function askNeuro(customQ) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question })
+  });
+  const data = await r.json();
+  if (data.error) { alert(data.error); return; }
+  renderState(data);
+}
+
+async function askNeuroWithLlm() {
+  const question = document.getElementById("ask-input").value;
+  const api_key = (document.getElementById("llm-key-input").value || "").trim();
+  const b = document.getElementById("banner");
+  b.className = "banner";
+  b.innerHTML = "<strong>Zero-Token Memory Router:</strong> Waking relevant neurons on CPU (0 tokens), then calling Gemini only if needed...";
+  const r = await fetch("/api/ask_llm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, api_key })
   });
   const data = await r.json();
   if (data.error) { alert(data.error); return; }
@@ -850,13 +966,73 @@ async function downloadProof() {
   a.click();
 }
 
+let memOffset = 0;
+const MEM_LIMIT = 100;
+let lastWinIds = new Set();
+
+function renderMemItems(items, totalCount, filteredTotal, offset) {
+  const list = document.getElementById("mem-list");
+  list.innerHTML = "";
+  const rangeEl = document.getElementById("mem-range");
+  const prevBtn = document.getElementById("mem-prev");
+  const nextBtn = document.getElementById("mem-next");
+
+  if (!items.length) {
+    list.innerHTML = `<div class="sub" style="padding:8px 0;">${totalCount ? "No neurons match your search." : "Nothing learned yet. Everything you teach Neuro will appear right here in plain English."}</div>`;
+    rangeEl.textContent = `0 of ${filteredTotal}`;
+    prevBtn.disabled = offset <= 0;
+    nextBtn.disabled = true;
+    return;
+  }
+
+  const startNum = offset + 1;
+  const endNum = offset + items.length;
+  rangeEl.textContent = `${startNum}–${endNum} of ${filteredTotal}`;
+  prevBtn.disabled = offset <= 0;
+  nextBtn.disabled = (offset + items.length) >= filteredTotal;
+
+  for (const item of items) {
+    const row = document.createElement("div");
+    row.className = "mem-item" + (lastWinIds.has(item.id) ? " win" : "");
+    if (item.superseded) {
+      row.style.opacity = "0.55";
+      row.innerHTML = `<div><strong>Neuron #${item.id}:</strong> <s>${item.text}</s></div><div class="badge" style="color:#fbbf24;">Outdated</div>`;
+    } else {
+      row.innerHTML = `<div><strong>Neuron #${item.id}:</strong> ${item.text}</div><div class="badge">${item.synapses} links</div>`;
+    }
+    list.appendChild(row);
+  }
+}
+
+async function fetchNeuronPage() {
+  const q = (document.getElementById("mem-search").value || "").trim();
+  const r = await fetch(`/api/neurons?offset=${memOffset}&limit=${MEM_LIMIT}&q=${encodeURIComponent(q)}`);
+  const page = await r.json();
+  renderMemItems(page.items, page.total, page.filtered_total, page.offset);
+}
+
+function pageNeurons(dir) {
+  memOffset = Math.max(0, memOffset + dir * MEM_LIMIT);
+  fetchNeuronPage();
+}
+
+function onMemSearch() {
+  memOffset = 0;
+  fetchNeuronPage();
+}
+
 function renderState(data) {
   document.getElementById("st-count").textContent = data.learned_count;
   const ev = data.last_event;
-  let winId = -1;
+  let winIds = new Set();
   const b = document.getElementById("banner");
   if (ev) {
-    winId = ev.winner;
+    if (Array.isArray(ev.matched_ids) && ev.matched_ids.length > 0) {
+      ev.matched_ids.forEach(id => winIds.add(id));
+    } else if (ev.winner !== undefined && ev.winner >= 0) {
+      winIds.add(ev.winner);
+    }
+    lastWinIds = winIds;
     document.getElementById("st-ms").textContent = `${ev.step_ms} ms`;
     if (ev.mode === "LEARN") {
       document.getElementById("st-mode").textContent = "Learned";
@@ -876,13 +1052,26 @@ function renderState(data) {
       b.className = "banner abstain";
       b.innerHTML = `<strong>Neuro hasn't learned anything yet!</strong> Teach Neuro a fact first (or click <strong>Auto-Demo</strong>).`;
     } else if (ev.abstained) {
-      document.getElementById("st-mode").textContent = "Abstained";
+      document.getElementById("st-mode").textContent = ev.llm_skipped ? "Abstained (0 LLM)" : "Abstained";
       b.className = "banner abstain";
-      b.innerHTML = `<strong>I don't know!</strong> Neuro has not learned anything about "<em>${ev.question}</em>" (signal ${ev.score_mv} mV &lt; ${data.abstain_mv} mV). It refused to guess.`;
+      const extra = ev.llm_skipped ? " <strong>Paid LLM call skipped (0 API tokens spent).</strong>" : "";
+      b.innerHTML = `<strong>I don't know!</strong> Neuro has not learned anything about "<em>${ev.question}</em>" (signal ${ev.score_mv} mV &lt; ${data.abstain_mv} mV). It refused to guess.${extra}`;
+    } else if (ev.mode === "ASK_LLM") {
+      document.getElementById("st-mode").textContent = "Neuro+LLM";
+      b.className = "banner ok";
+      b.innerHTML = `<strong>Neuro + Gemini Reasoned Answer:</strong><br><span style="font-size:15px;color:#064E3B;font-weight:700;">${ev.answer}</span><br><span style="font-size:12px;">Woke <strong>${ev.matched_count} / ${ev.total_neurons}</strong> neurons on CPU (${ev.step_ms} ms) · <strong>${ev.context_saved_pct}% context skipped</strong> · Used <strong>${ev.tokens.total_tokens}</strong> real Gemini tokens</span>`;
     } else {
       document.getElementById("st-mode").textContent = "Remembered";
       b.className = "banner ok";
-      b.innerHTML = `<strong>Remembered!</strong><br><span style="font-size:16px;color:#064E3B;font-weight:700;">"${ev.answer}"</span><br><span style="font-size:12px;">Matched <strong>Neuron #${ev.winner}</strong> (${ev.score_mv} mV dendritic signal, ${ev.step_ms} ms)</span>`;
+      const mCount = ev.matched_count || 1;
+      if (mCount > 1 && Array.isArray(ev.matched_neurons)) {
+        const bullets = ev.matched_neurons
+          .map(m => `<li><strong>Neuron #${m.neuron}</strong> (${m.score_mv.toFixed(2)} mV): ${m.text}</li>`)
+          .join("");
+        b.innerHTML = `<strong>Synthesized from ${mCount} neurons!</strong><br><span style="font-size:15px;color:#064E3B;font-weight:700;">"${ev.answer}"</span><ul style="margin:6px 0 4px 18px;font-size:12px;">${bullets}</ul><span style="font-size:12px;">Top signal ${ev.score_mv} mV · ${ev.step_ms} ms</span>`;
+      } else {
+        b.innerHTML = `<strong>Remembered!</strong><br><span style="font-size:16px;color:#064E3B;font-weight:700;">"${ev.answer}"</span><br><span style="font-size:12px;">Matched <strong>Neuron #${ev.winner}</strong> (${ev.score_mv} mV dendritic signal, ${ev.step_ms} ms)</span>`;
+      }
     }
     document.getElementById("proof-box").textContent = JSON.stringify(ev, null, 2);
   } else {
@@ -892,21 +1081,11 @@ function renderState(data) {
     b.innerHTML = `Type anything on the left and click <strong>Teach Neuro</strong>, or click <strong>Auto-Demo</strong> to watch Neuro learn and answer by itself.`;
   }
 
-  const list = document.getElementById("mem-list");
-  list.innerHTML = "";
-  if (!data.learned.length) {
-    list.innerHTML = `<div class="sub" style="padding:8px 0;">Nothing learned yet. Everything you teach Neuro will appear right here in plain English.</div>`;
-  }
-  for (const item of data.learned) {
-    const row = document.createElement("div");
-    row.className = "mem-item" + (item.id === winId ? " win" : "");
-    if (item.superseded) {
-      row.style.opacity = "0.55";
-      row.innerHTML = `<div><strong>Neuron #${item.id}:</strong> <s>${item.text}</s></div><div class="badge" style="color:#fbbf24;">Outdated</div>`;
-    } else {
-      row.innerHTML = `<div><strong>Neuron #${item.id}:</strong> ${item.text}</div><div class="badge">${item.synapses} links</div>`;
-    }
-    list.appendChild(row);
+  const searchVal = (document.getElementById("mem-search").value || "").trim();
+  if (memOffset === 0 && !searchVal) {
+    renderMemItems(data.learned, data.learned_count, data.learned_count, 0);
+  } else {
+    fetchNeuronPage();
   }
 }
 
@@ -937,7 +1116,8 @@ class NeuroHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
-        if self.path == "/" or self.path == "/index.html":
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/" or parsed.path == "/index.html":
             raw = HTML_PAGE.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -945,9 +1125,15 @@ class NeuroHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
-        elif self.path == "/api/state":
+        elif parsed.path == "/api/state":
             with PLATFORM.lock:
                 self._send_json(PLATFORM._snapshot_locked())
+        elif parsed.path == "/api/neurons":
+            qs = urllib.parse.parse_qs(parsed.query)
+            offset = int((qs.get("offset") or ["0"])[0])
+            limit = int((qs.get("limit") or ["100"])[0])
+            q = (qs.get("q") or [""])[0]
+            self._send_json(PLATFORM.get_neurons(offset=offset, limit=limit, q=q))
         else:
             self._send_json({"error": "Not found"}, status=404)
 
@@ -960,6 +1146,8 @@ class NeuroHandler(BaseHTTPRequestHandler):
                 self._send_json(PLATFORM.learn_fact(str(data.get("text", ""))))
             elif self.path == "/api/ask":
                 self._send_json(PLATFORM.ask_question(str(data.get("question", ""))))
+            elif self.path == "/api/ask_llm":
+                self._send_json(PLATFORM.ask_with_llm(str(data.get("question", "")), str(data.get("api_key", ""))))
             elif self.path == "/api/compare_llm":
                 self._send_json(PLATFORM.compare_with_llm(str(data.get("question", ""))))
             elif self.path == "/api/reset":
