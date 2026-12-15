@@ -59,5 +59,9 @@ for name, cfg_path in targets:
 PYEOF
 
 echo ""
+echo "Installing auto-memory rules for detected AI agents..."
+"$MCP_BIN" --setup-rules || true
+
+echo ""
 echo "Done! Neuro MCP is installed at: $MCP_BIN"
 echo "Verify anytime by running: $VENV_DIR/bin/neuro-verify"

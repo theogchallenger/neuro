@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from brain_memory.mcp_server import PersistentNeuroMCP
+from brain_memory.mcp_server import PersistentNeuroMCP, setup_auto_memory_rules
 
 
 class TestNeuroMCPServer(unittest.TestCase):
@@ -266,6 +266,25 @@ class TestNeuroMCPServer(unittest.TestCase):
             pw_rec = mcp.recall("What is the test server password?")
             self.assertTrue(pw_rec["abstained"])
             self.assertEqual(pw_rec["matched_count"], 0)
+
+    def test_setup_auto_memory_rules_is_idempotent_and_preserves_existing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fake_home = Path(tmpdir)
+            (fake_home / ".claude").mkdir()
+            (fake_home / ".cursor").mkdir()
+            claude_md = fake_home / ".claude" / "CLAUDE.md"
+            claude_md.write_text("# My Existing Rules\nBe concise.\n", encoding="utf-8")
+
+            first = setup_auto_memory_rules(home=fake_home)
+            self.assertEqual(len(first), 2)
+            content = claude_md.read_text(encoding="utf-8")
+            self.assertIn("# My Existing Rules", content)
+            self.assertIn("neuro_remember", content)
+            self.assertTrue((fake_home / ".cursor" / "rules" / "neuro-memory.mdc").exists())
+
+            # Re-running must be a no-op (no duplicate blocks)
+            second = setup_auto_memory_rules(home=fake_home)
+            self.assertEqual(second, [])
 
 
 if __name__ == "__main__":

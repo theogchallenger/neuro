@@ -56,4 +56,8 @@ for name, cfg_path in targets:
 & $PyBin -c $PyScript
 
 Write-Host ""
+Write-Host "Installing auto-memory rules for detected AI agents..."
+& $McpBin --setup-rules
+
+Write-Host ""
 Write-Host "Done! Neuro MCP is installed at: $McpBin"

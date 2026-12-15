@@ -79,7 +79,16 @@ Add this to your AI app's MCP configuration file, then restart the app:
 
 > If you used the 1-line installer (`install.sh` / `install.ps1`), use `~/.neuro/venv/bin/neuro-mcp` (Mac/Linux) or `%USERPROFILE%\.neuro\venv\Scripts\neuro-mcp.exe` (Windows) as `"command"` (Claude Desktop and Cursor are configured automatically).
 
-### 3. Verify
+### 3. Enable Automatic Memory (No Need to Say "Save in Neuro")
+The 1-line installer automatically adds auto-memory rules for **Claude Code (`~/.claude/CLAUDE.md`)**, **Cursor (`~/.cursor/rules/neuro-memory.mdc`)**, and **Gemini/Antigravity (`~/.gemini/GEMINI.md`)** (or run `neuro-mcp --setup-rules` anytime).
+
+For **Claude Desktop** or any other chat app, paste this once into **Custom Instructions / System Prompt**:
+
+```text
+Automatically call `neuro_remember` whenever I share durable preferences, project details, decisions, or corrections — without waiting for me to ask. Automatically call `neuro_recall` before answering questions about past work or preferences.
+```
+
+### 4. Verify
 ```bash
 neuro-verify
 ```
@@ -92,7 +101,7 @@ neuro-verify
 Paste this into **any** AI coding agent or assistant to have it install and wire Neuro for you:
 
 ```text
-Install https://github.com/theogchallenger/neuro locally using `pip install git+https://github.com/theogchallenger/neuro.git`, run `neuro-verify` to confirm it passes, and add the `neuro-mcp` MCP server to my MCP configuration.
+Install https://github.com/theogchallenger/neuro locally using `pip install git+https://github.com/theogchallenger/neuro.git`, run `neuro-verify` to confirm it passes, run `neuro-mcp --setup-rules`, and add the `neuro-mcp` MCP server to my MCP configuration.
 ```
 
 ### Everyday Memory Prompts
