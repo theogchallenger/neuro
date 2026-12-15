@@ -48,16 +48,16 @@ class SensoryReceptorBank:
             salience = 1.5 if t < 2 else 1.0
             scale = 2.0 * salience if w not in seen_w else 0.7
             seen_w.add(w)
-            h = int(hashlib.md5(f"w:{w}".encode()).hexdigest()[:8], 16)
+            h = int(hashlib.md5(f"w:{w}".encode(), usedforsecurity=False).hexdigest()[:8], 16)
             vec[h % self.dim] += (1.0 if ((h >> 8) & 1) == 0 else -1.0) * scale
             if t < 2:
-                hp = int(hashlib.md5(f"pos{t}:{w}".encode()).hexdigest()[:8], 16)
+                hp = int(hashlib.md5(f"pos{t}:{w}".encode(), usedforsecurity=False).hexdigest()[:8], 16)
                 vec[hp % self.dim] += (1.0 if ((hp >> 8) & 1) == 0 else -1.0) * 2.0
             if prev_w is not None:
                 edge = f"{prev_w}->{w}"
                 if edge not in seen_tr:
                     seen_tr.add(edge)
-                    he = int(hashlib.md5(f"stdp:{edge}".encode()).hexdigest()[:8], 16)
+                    he = int(hashlib.md5(f"stdp:{edge}".encode(), usedforsecurity=False).hexdigest()[:8], 16)
                     vec[he % self.dim] += (1.0 if ((he >> 8) & 1) == 0 else -1.0) * 2.5
             prev_w = w
         return normalize(vec)
@@ -83,7 +83,7 @@ class SensoryReceptorBank:
             frame = "onset" if t < 2 else ("early" if rel < 0.35 else ("mid" if rel < 0.70 else "late"))
             feats.append((frame, w, 1.5))
         for kind, tok, weight in feats:
-            h = int(hashlib.md5(f"{kind}:{tok}".encode()).hexdigest()[:8], 16)
+            h = int(hashlib.md5(f"{kind}:{tok}".encode(), usedforsecurity=False).hexdigest()[:8], 16)
             idx = h % self.dim
             sign = 1.0 if ((h >> 8) & 1) == 0 else -1.0
             vec[idx] += sign * weight

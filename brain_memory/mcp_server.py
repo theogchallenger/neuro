@@ -41,6 +41,12 @@ _NON_ENTITY_CAPS = {
     "tell", "summarize", "list", "show", "give", "find", "check", "project",
     "the", "is", "are", "was", "were", "does", "did", "can", "do",
 }
+_TARGET_ATTR_NOUNS = {
+    "password", "passcode", "pin", "secret", "token", "key", "budget", "cost",
+    "price", "salary", "port", "email", "phone", "address", "deadline", "date",
+    "version", "database", "db", "lead", "owner", "color", "name", "city",
+    "country", "age", "role",
+}
 _SEMANTIC_CONCEPTS: Dict[str, set[str]] = {
     "__sem_vehicle": {
         "vehicle", "vehicles", "car", "cars", "auto", "automobile", "sedan", "suv",
@@ -175,9 +181,9 @@ class PersistentNeuroMCP:
             val = re.sub(r"\s+", " ", m_colon.group(2).strip().lower())
             return f"kv:{subj}", val
 
-        # Pattern 2: "<subject> <relation> [now|currently] <value>"
+        # Pattern 2: "<subject> [now|currently] <relation> [now|currently] <value>"
         m = re.match(
-            r"^(.+?)\s+(is|are|was|were|live in|lives in|moved to|switched to|changed to|work at|works at)\s+(?:(?:now|currently|actually)\s+)?(.+)$",
+            r"^(.+?)\s+(?:(?:now|currently|actually)\s+)?(is|are|was|were|live in|lives in|moved to|switched to|changed to|work at|works at)\s+(?:(?:now|currently|actually)\s+)?(.+)$",
             clean,
             flags=re.IGNORECASE,
         )
@@ -198,15 +204,18 @@ class PersistentNeuroMCP:
             if len(subj) >= 1 and len(val) >= 1:
                 return f"{rel_key}:{subj}", val
 
-        # Pattern 3: "<subject> (uses|runs on) <value>" when subject names a singular component
+        # Pattern 3: "<subject> [now|currently] (uses|runs on) [now|currently] <value>"
         m_use = re.match(
-            r"^(.+?\b(?:database|db|backend|frontend|cache|engine|framework|stack|server|os|model|storage))\s+(uses|use|runs on|run on)\s+(?:(?:now|currently)\s+)?(.+)$",
+            r"^(.*?\b(?:database|db|backend|frontend|cache|engine|framework|stack|server|os|model|storage))\s+(?:(?:now|currently|actually)\s+)?(uses|use|runs on|run on)\s+(?:(?:now|currently|actually)\s+)?(.+)$",
             clean,
             flags=re.IGNORECASE,
         )
         if m_use:
             subj = re.sub(r"\s+", " ", m_use.group(1).strip().lower())
-            val = re.sub(r"\s+", " ", m_use.group(3).strip().lower())
+            val = re.sub(r"^(?:now|currently|actually)\s+", "", m_use.group(3).strip().lower())
+            val = re.sub(r"\s+", " ", val)
+            if val.startswith("port "):
+                return f"port:{subj}", val[5:]
             return f"uses:{subj}", val
 
         return None
@@ -397,9 +406,12 @@ class PersistentNeuroMCP:
             if entities and not all(re.search(rf"\b{re.escape(ent)}\b", txt_low) for ent in entities):
                 continue
 
-            # Attribute gate: for specific (non-broad) queries, require at least 1 target attribute word or semantic tag
+            # Attribute gate: for specific (non-broad) queries, require target attributes & overlap
             txt_sem_tags = self._semantic_tags(txt_low) if q_sem_tags else set()
             sem_match = bool(q_sem_tags & txt_sem_tags)
+            required_attrs = attr_words & _TARGET_ATTR_NOUNS
+            if not is_broad and required_attrs and not sem_match and not required_attrs.issubset(txt_words):
+                continue
             if not is_broad and attr_words and not (attr_words & txt_words) and not sem_match:
                 continue
 

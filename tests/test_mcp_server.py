@@ -244,6 +244,29 @@ class TestNeuroMCPServer(unittest.TestCase):
             with self.assertRaises(ValueError):
                 PersistentNeuroMCP(store_path=sym_path)
 
+    def test_port_update_and_missing_password_abstention(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "ports.json"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember(
+                "Server runs on port 8080.\n"
+                "Backup node is alpha.\n"
+                "Cluster region is us-east.\n"
+                "Cache uses Redis.\n"
+                "Monitoring uses Grafana."
+            )
+            upd = mcp.remember("Server now runs on port 9000.")
+            self.assertEqual(upd["superseded_count"], 1)
+
+            port_rec = mcp.recall("What port does the server run on?")
+            self.assertFalse(port_rec["abstained"])
+            self.assertIn("9000", port_rec["answer"])
+            self.assertNotIn("8080", port_rec["answer"])
+
+            pw_rec = mcp.recall("What is the test server password?")
+            self.assertTrue(pw_rec["abstained"])
+            self.assertEqual(pw_rec["matched_count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
