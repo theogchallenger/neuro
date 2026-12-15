@@ -27,6 +27,8 @@ DEFAULT_STORE = Path(os.environ.get("NEURO_STORE_PATH", str(Path.home() / ".neur
 MAX_REMEMBER_BYTES = 1024 * 1024  # 1 MB per write call
 MAX_QUERY_BYTES = 8192
 MAX_TOP_K = 100
+MAX_EPISODES = 100_000
+MAX_RPC_LINE_BYTES = 2 * 1024 * 1024  # 2 MB max JSON-RPC message line
 _STOP_WORDS = {
     "what", "when", "where", "which", "who", "whom", "whose", "why", "how",
     "tell", "about", "everything", "the", "is", "are", "was", "were", "and",
@@ -100,9 +102,13 @@ class PersistentNeuroMCP:
 
     @contextmanager
     def _file_lock(self) -> Iterator[None]:
+        if self.store_path.is_symlink():
+            raise ValueError(f"Refusing symlink store path: {self.store_path}")
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
         self._chmod_private(self.store_path.parent, 0o700)
         lock_path = self.store_path.with_suffix(self.store_path.suffix + ".lock")
+        if lock_path.is_symlink():
+            raise ValueError(f"Refusing symlink lock path: {lock_path}")
         with open(lock_path, "a+", encoding="utf-8") as lock_file:
             self._chmod_private(lock_path, 0o600)
             if fcntl is not None:
@@ -206,7 +212,7 @@ class PersistentNeuroMCP:
         return None
 
     def _observe(self, text: str, session_id: str = "antigravity", superseded: bool = False) -> tuple[int, List[Dict[str, Any]]]:
-        clean = (text or "").strip()
+        clean = (text or "").replace("\x00", "").strip()
         if not clean:
             return 0, []
         added = 0
@@ -214,6 +220,8 @@ class PersistentNeuroMCP:
         for clause in self._split_clauses(clean):
             if clause in self._seen_texts:
                 continue
+            if len(self.mem.episode_meta) >= MAX_EPISODES:
+                raise ValueError(f"Episode limit reached ({MAX_EPISODES})")
             ep_idx = self.mem.absorb_turn(clause, session_id=session_id, turn_idx=self._turn_idx)
             if ep_idx >= 0:
                 self._seen_texts.add(clause)
@@ -496,7 +504,23 @@ def _write_msg(payload: Dict[str, Any]) -> None:
 def main() -> None:
     server = PersistentNeuroMCP()
 
-    for raw_line in sys.stdin:
+    while True:
+        raw_line = sys.stdin.readline(MAX_RPC_LINE_BYTES + 1)
+        if not raw_line:
+            break
+        if len(raw_line.encode("utf-8")) > MAX_RPC_LINE_BYTES:
+            # Drain remainder of oversized line safely without storing it
+            while not raw_line.endswith("\n"):
+                chunk = sys.stdin.readline(65536)
+                if not chunk:
+                    break
+                raw_line = chunk
+            _write_msg({
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32600, "message": f"Request exceeds max line size of {MAX_RPC_LINE_BYTES} bytes"},
+            })
+            continue
         line = raw_line.strip()
         if not line:
             continue

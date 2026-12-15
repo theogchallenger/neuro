@@ -238,6 +238,12 @@ class TestNeuroMCPServer(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mcp.remember("x" * (1024 * 1024 + 10))
 
+            # 4. Symlink store path must be refused
+            sym_path = Path(tmpdir) / "symlink.json"
+            sym_path.symlink_to(store)
+            with self.assertRaises(ValueError):
+                PersistentNeuroMCP(store_path=sym_path)
+
 
 if __name__ == "__main__":
     unittest.main()

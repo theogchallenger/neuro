@@ -15,7 +15,9 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install dependencies
-        run: pip install -e .
+        run: pip install -e . bandit
+      - name: Run Bandit SAST security scan
+        run: bandit -r brain_memory/mcp_server.py brain_memory/hippocampus.py brain_memory/verify.py -ll
       - name: Run 1-command Neuro verification suite
         run: python3 -m brain_memory.verify
       - name: Run full unit test suite
