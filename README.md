@@ -140,5 +140,5 @@ neuro/
 ```
 
 ## Honest Current Limitations
-* **Zero-word-overlap paraphrases ([#8](https://github.com/theogchallenger/neuro/issues/8)):** Queries sharing zero words with stored facts (e.g., `"Honda Civic"` vs `"What vehicle do I drive?"`) are missed today because matching relies on shared text patterns rather than dense embeddings.
+* **Out-of-vocabulary paraphrases:** Common semantic categories (`vehicle`, `pet`, `database`, `language`, `city`, `drink`) match offline (`"Honda Civic"` ↔ `"vehicle"`), while arbitrary unseen synonyms still require shared words because Neuro uses no external embedding model.
 * **Early-stage prototype:** Experimental neuron/cortical modules live under `brain_memory/`; `neuro-verify` and `tests/` cover what is reproducible in this repo.

@@ -173,6 +173,25 @@ class TestNeuroMCPServer(unittest.TestCase):
             self.assertTrue(res["cleared"])
             self.assertEqual(mcp.stats()["neurons_allocated"], 0)
 
+    def test_zero_word_overlap_semantic_recall(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "sem.json"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember(
+                "I own a Honda Civic.\n"
+                "My pet is a golden retriever.\n"
+                "Project Orion uses ClickHouse."
+            )
+
+            # Literally zero shared words ("own"/"Honda"/"Civic" vs "vehicle"/"drive")
+            veh = mcp.recall("What vehicle do I drive?")
+            self.assertFalse(veh["abstained"])
+            self.assertIn("Honda Civic", veh["answer"])
+
+            # Unknown entity with known semantic concept ("database") must still abstain
+            zeus = mcp.recall("What database does Project Zeus use?")
+            self.assertTrue(zeus["abstained"])
+
 
 if __name__ == "__main__":
     unittest.main()

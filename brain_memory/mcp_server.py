@@ -36,6 +36,39 @@ _NON_ENTITY_CAPS = {
     "tell", "summarize", "list", "show", "give", "find", "check", "project",
     "the", "is", "are", "was", "were", "does", "did", "can", "do",
 }
+_SEMANTIC_CONCEPTS: Dict[str, set[str]] = {
+    "__sem_vehicle": {
+        "vehicle", "vehicles", "car", "cars", "auto", "automobile", "sedan", "suv",
+        "truck", "bike", "motorcycle", "scooter", "ev", "honda", "civic", "toyota",
+        "camry", "corolla", "tesla", "ford", "mustang", "hyundai", "bmw", "audi",
+    },
+    "__sem_pet": {
+        "pet", "pets", "animal", "animals", "dog", "dogs", "puppy", "cat", "cats",
+        "kitten", "parrot", "hamster", "goldfish", "labrador", "golden", "retriever",
+    },
+    "__sem_database": {
+        "database", "databases", "db", "sql", "nosql", "postgres", "postgresql",
+        "sqlite", "mysql", "mariadb", "clickhouse", "mongodb", "mongo", "redis",
+        "dynamodb", "duckdb", "supabase",
+    },
+    "__sem_language": {
+        "language", "languages", "programming", "python", "rust", "golang",
+        "typescript", "javascript", "java", "cpp", "csharp", "ruby", "swift", "kotlin",
+    },
+    "__sem_city": {
+        "city", "cities", "town", "location", "live", "lives", "living", "based",
+        "jaipur", "delhi", "bangalore", "bengaluru", "mumbai", "pune", "hyderabad",
+        "london", "tokyo", "paris", "berlin", "san", "francisco", "nyc",
+    },
+    "__sem_drink": {
+        "drink", "drinks", "beverage", "beverages", "coffee", "tea", "chai",
+        "latte", "espresso", "matcha", "juice", "water",
+    },
+}
+_WORD_TO_SEM: Dict[str, set[str]] = {}
+for _tag, _words in _SEMANTIC_CONCEPTS.items():
+    for _w in _words:
+        _WORD_TO_SEM.setdefault(_w, set()).add(_tag)
 
 
 class PersistentNeuroMCP:
@@ -48,6 +81,7 @@ class PersistentNeuroMCP:
         self._seen_texts: set[str] = set()
         self._superseded_ids: set[int] = set()
         self._slot_to_ids: Dict[str, List[int]] = {}
+        self._sem_tag_to_ids: Dict[str, List[int]] = {}
         self._turn_idx = 0
         self._last_mtime_ns: Optional[int] = None
         self.last_corrupt_backup: Optional[str] = None
@@ -100,6 +134,14 @@ class PersistentNeuroMCP:
             if w not in _STOP_WORDS and w not in entities
         }
         return entities, attr_words, is_broad
+
+    @staticmethod
+    def _semantic_tags(text: str) -> set[str]:
+        tags: set[str] = set()
+        for w in re.findall(r"[a-z0-9]{2,}", (text or "").lower()):
+            if w in _WORD_TO_SEM:
+                tags.update(_WORD_TO_SEM[w])
+        return tags
 
     @staticmethod
     def _extract_slot(text: str) -> Optional[tuple[str, str]]:
@@ -168,6 +210,8 @@ class PersistentNeuroMCP:
                 if superseded:
                     self._superseded_ids.add(ep_idx)
                     continue
+                for stag in self._semantic_tags(clause):
+                    self._sem_tag_to_ids.setdefault(stag, []).append(ep_idx)
                 slot_info = self._extract_slot(clause)
                 if slot_info is not None:
                     slot_key, _val = slot_info
@@ -268,6 +312,26 @@ class PersistentNeuroMCP:
             h for h in self.mem.recall(query, top_k=pool_k, use_ca3_hop=False)
             if int(h["ep_idx"]) not in self._superseded_ids
         ]
+        q_sem_tags = self._semantic_tags(query)
+        if q_sem_tags:
+            seen_ep = {int(h["ep_idx"]): h for h in raw_hits}
+            for stag in q_sem_tags:
+                for ep_idx in self._sem_tag_to_ids.get(stag, []):
+                    if ep_idx in self._superseded_ids:
+                        continue
+                    if ep_idx not in seen_ep:
+                        meta = self.mem.episode_meta[ep_idx]
+                        h_sem = {
+                            "ep_idx": ep_idx,
+                            "score_mv": 3.5,
+                            "text": str(meta["text"]),
+                        }
+                        seen_ep[ep_idx] = h_sem
+                        raw_hits.append(h_sem)
+                    elif float(seen_ep[ep_idx]["score_mv"]) < 3.5:
+                        seen_ep[ep_idx]["score_mv"] = 3.5
+            raw_hits.sort(key=lambda h: float(h["score_mv"]), reverse=True)
+
         best_mv = float(raw_hits[0]["score_mv"]) if raw_hits else 0.0
         if not raw_hits or best_mv < self.abstain_mv:
             return {
@@ -294,11 +358,13 @@ class PersistentNeuroMCP:
             if entities and not all(re.search(rf"\b{re.escape(ent)}\b", txt_low) for ent in entities):
                 continue
 
-            # Attribute gate: for specific (non-broad) queries, require at least 1 target attribute word
-            if not is_broad and attr_words and not (attr_words & txt_words):
+            # Attribute gate: for specific (non-broad) queries, require at least 1 target attribute word or semantic tag
+            txt_sem_tags = self._semantic_tags(txt_low) if q_sem_tags else set()
+            sem_match = bool(q_sem_tags & txt_sem_tags)
+            if not is_broad and attr_words and not (attr_words & txt_words) and not sem_match:
                 continue
 
-            has_overlap = len((entities | attr_words) & txt_words) > 0
+            has_overlap = sem_match or len((entities | attr_words) & txt_words) > 0
             if mv < self.abstain_mv and not (has_overlap and mv >= co_fire_mv):
                 continue
             if txt in seen_texts:
@@ -337,6 +403,7 @@ class PersistentNeuroMCP:
             self._seen_texts = set()
             self._superseded_ids = set()
             self._slot_to_ids = {}
+            self._sem_tag_to_ids = {}
             self._turn_idx = 0
             self._last_mtime_ns = None
             if self.store_path.exists():
