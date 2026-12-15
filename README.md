@@ -29,16 +29,15 @@ flowchart LR
 
 ---
 
-## Reproducible Token-Savings Benchmark
+## Reproducible Offline Benchmark
 
-Run it yourself (`benchmarks/token_benchmark.py`):
+Run it yourself (`benchmarks/token_benchmark.py`, 100% CPU-only, 0 API keys):
 
 ```bash
-python3 benchmarks/token_benchmark.py            # Offline CPU benchmark (0 API keys)
-python3 benchmarks/token_benchmark.py --gemini   # Live Gemini API token verification
+python3 benchmarks/token_benchmark.py
 ```
 
-Measured against **sending the full history** to `gemini-flash-lite-latest`:
+Previously measured against **sending the full history** to `gemini-flash-lite-latest`:
 
 | Scale | **Gemini (Full History)** | **Neuro MCP + Gemini** | **Neuro CPU Recall** | **Saved vs Full History** |
 | :--- | :--- | :--- | :--- | :--- |
@@ -63,11 +62,8 @@ Measured against **sending the full history** to `gemini-flash-lite-latest`:
   irm https://raw.githubusercontent.com/theogchallenger/neuro/main/install.ps1 | iex
   ```
 
-**Option B — Download ZIP & Double-Click (Zero Terminal Commands):**
-1. Click the green **`<> Code`** button above → **`Download ZIP`**, and unzip it.
-2. Double-click **`Start_Neuro.command`** (Mac) or **`Start_Neuro.bat`** (Windows) — it opens Neuro directly in your browser.
-
-**Option C — Ready-to-Use Prompts (Once Connected):**
+**Option B — Ready-to-Use Prompts (Once Connected):**
+Just type in plain English — no commands needed:
 - **Save:** `"Remember this in Neuro: Project Orion team lead is Meera, launch date is Aug 10."`
 - **Recall:** `"Use Neuro to recall everything about Project Orion."`
 - **Stats:** `"Check Neuro stats."`
@@ -112,14 +108,6 @@ neuro-verify
 
 </details>
 
-#### 3. Interactive Playground (Optional Local Web UI)
-
-```bash
-git clone https://github.com/theogchallenger/neuro.git && cd neuro
-pip install -e . && python3 neuro_sensory_demo.py
-# Open http://127.0.0.1:8765
-```
-
 ---
 
 ## Project Structure
@@ -135,7 +123,6 @@ neuro/
 │   ├── verify.py               # 1-command CPU verification suite (neuro-verify)
 │   └── ...                     # Experimental neuron & cortical layer modules
 ├── tests/                      # Full unittest suite (MCP, neuron, brain)
-├── neuro_sensory_demo.py       # Interactive local Web UI & Gemini comparator
 └── pyproject.toml              # Package & CLI scripts (neuro-verify, neuro-mcp)
 ```
 

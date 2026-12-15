@@ -1,42 +1,19 @@
-"""Reproducible Token-Savings & CPU Recall Benchmark for Neuro MCP.
+"""Reproducible Offline CPU Recall & Context-Reduction Benchmark for Neuro MCP.
 
 Usage:
-  python3 benchmarks/token_benchmark.py            # Offline CPU benchmark (0 API keys)
-  python3 benchmarks/token_benchmark.py --gemini   # Live Gemini API token verification
+  python3 benchmarks/token_benchmark.py
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import subprocess
 import sys
 import tempfile
-import urllib.request
-from pathlib import Path
-from typing import Dict
 
 
-def call_gemini(api_key: str, system_p: str, user_p: str) -> Dict[str, int]:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key={api_key}"
-    body = json.dumps({
-        "systemInstruction": {"parts": [{"text": system_p}]},
-        "contents": [{"role": "user", "parts": [{"text": user_p}]}],
-        "generationConfig": {"temperature": 0.1},
-    }).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        raw = json.loads(resp.read().decode("utf-8"))
-    meta = raw.get("usageMetadata") or {}
-    return {
-        "input_tokens": int(meta.get("promptTokenCount", 0)),
-        "output_tokens": int(meta.get("candidatesTokenCount", 0)),
-        "total_tokens": int(meta.get("totalTokenCount", 0)),
-    }
-
-
-def run_scale(n_lines: int, api_key: str = "") -> None:
+def run_scale(n_lines: int) -> None:
     step = max(1, n_lines // 5)
     orion = {
         min(n_lines - 1, 0): "Project Orion backend is written in Go.",
@@ -92,35 +69,10 @@ def run_scale(n_lines: int, api_key: str = "") -> None:
     print(f"  MCP Recall (Unk)   : abstained={mcp_unk['abstained']} in {mcp_unk['recall_ms']} ms (0 LLM tokens)")
     print(f"  Context Reduction  : {ctx_saved}% ({len(mcp_known['answer'])} vs {len(full_history):,} chars)")
 
-    if api_key:
-        sys_p = "Answer concisely using ONLY the provided context. If not in context, say: I don't know."
-        g_full = call_gemini(api_key, sys_p, f"Context:\n{full_history}\n\nQuestion: {q_known}")
-        g_neuro = call_gemini(api_key, sys_p, f"Context:\n{mcp_known['answer']}\n\nQuestion: {q_known}")
-        tok_saved = round((1.0 - g_neuro["total_tokens"] / max(g_full["total_tokens"], 1)) * 100.0, 2)
-        print(f"  Gemini Full History: {g_full['total_tokens']:,} total tokens")
-        print(f"  Neuro MCP + Gemini : {g_neuro['total_tokens']:,} total tokens ({tok_saved}% saved)")
-
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Reproducible Neuro MCP Token Benchmark")
-    parser.add_argument("--gemini", action="store_true", help="Also run live Gemini API token comparison")
-    args = parser.parse_args()
-
-    api_key = ""
-    if args.gemini:
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if not api_key:
-            env_path = Path(__file__).resolve().parent.parent / ".env"
-            if env_path.exists():
-                for line in env_path.read_text(encoding="utf-8").splitlines():
-                    if line.strip().startswith("GEMINI_API_KEY="):
-                        api_key = line.split("=", 1)[1].strip().strip('"').strip("'")
-                        break
-        if not api_key:
-            raise SystemExit("GEMINI_API_KEY not found in env or .env")
-
     for n in (10, 10000):
-        run_scale(n, api_key=api_key)
+        run_scale(n)
 
 
 if __name__ == "__main__":

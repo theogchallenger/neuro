@@ -192,6 +192,52 @@ class TestNeuroMCPServer(unittest.TestCase):
             zeus = mcp.recall("What database does Project Zeus use?")
             self.assertTrue(zeus["abstained"])
 
+    def test_red_team_hardening_malformed_rpc_limits_and_permissions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "secure.json"
+            env = os.environ.copy()
+            env["NEURO_STORE_PATH"] = str(store)
+
+            # 1. Malformed JSON-RPC `[]` + invalid `top_k="abc"` must not crash the server
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "brain_memory.mcp_server"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=env,
+            )
+            reqs = [
+                "[]",
+                json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+                json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "neuro_remember", "arguments": {"text": "Secret vault port is 9443."}}}),
+                json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "neuro_recall", "arguments": {"query": "vault port", "top_k": "abc"}}}),
+                json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "neuro_recall", "arguments": {"query": "vault port", "top_k": 5}}}),
+            ]
+            out, err = proc.communicate("\n".join(reqs) + "\n", timeout=15)
+            self.assertEqual(proc.returncode, 0, msg=err)
+            resps = [json.loads(line) for line in out.strip().splitlines() if line.strip()]
+            self.assertEqual(resps[0]["error"]["code"], -32600)
+            self.assertEqual(resps[1]["result"]["serverInfo"]["name"], "neuro-memory")
+            self.assertIn("error", resps[3])
+            rec_ok = json.loads(resps[4]["result"]["content"][0]["text"])
+            self.assertTrue(rec_ok["untrusted_data"])
+            self.assertIn("security_note", rec_ok)
+            self.assertIn("9443", rec_ok["answer"])
+
+            # 2. Store file permissions must be 0600 (owner read/write only)
+            mode = store.stat().st_mode & 0o777
+            self.assertEqual(mode, 0o600)
+
+            # 3. Direct top_k bounds & >1MB write rejection
+            mcp = PersistentNeuroMCP(store_path=store)
+            with self.assertRaises(ValueError):
+                mcp.recall("vault port", top_k=-5)
+            with self.assertRaises(ValueError):
+                mcp.recall("vault port", top_k=1_000_000_000)
+            with self.assertRaises(ValueError):
+                mcp.remember("x" * (1024 * 1024 + 10))
+
 
 if __name__ == "__main__":
     unittest.main()
