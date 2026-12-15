@@ -11,6 +11,7 @@ fi
 NEURO_HOME="$HOME/.neuro"
 VENV_DIR="$NEURO_HOME/venv"
 mkdir -p "$NEURO_HOME"
+chmod 700 "$NEURO_HOME"
 
 if [ ! -d "$VENV_DIR" ]; then
   echo "[1/3] Creating isolated environment in $VENV_DIR..."
@@ -19,7 +20,7 @@ fi
 
 echo "[2/3] Installing Neuro..."
 "$VENV_DIR/bin/pip" install --quiet --upgrade pip
-"$VENV_DIR/bin/pip" install --quiet --upgrade "git+https://github.com/theogchallenger/neuro.git"
+"$VENV_DIR/bin/pip" install --quiet --upgrade "https://github.com/theogchallenger/neuro/archive/refs/heads/main.zip"
 
 MCP_BIN="$VENV_DIR/bin/neuro-mcp"
 echo "[3/3] Auto-connecting Claude Desktop & Cursor (if installed)..."
@@ -43,8 +44,14 @@ for name, cfg_path in targets:
     if cfg_path.exists():
         try:
             data = json.loads(cfg_path.read_text(encoding="utf-8") or "{}")
+            if not isinstance(data, dict):
+                raise ValueError("Expected JSON object")
         except Exception:
-            data = {}
+            import time
+            bak = cfg_path.with_name(f"{cfg_path.name}.bak.{int(time.time())}")
+            cfg_path.replace(bak)
+            print(f"  Warning: unreadable {cfg_path} backed up to {bak}; skipping auto-edit.")
+            continue
     servers = data.setdefault("mcpServers", {})
     servers["neuro"] = {"command": mcp_bin}
     cfg_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
