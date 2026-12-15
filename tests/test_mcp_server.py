@@ -4,6 +4,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
+from brain_memory.mcp_server import PersistentNeuroMCP
 
 
 class TestNeuroMCPServer(unittest.TestCase):
@@ -62,6 +65,36 @@ class TestNeuroMCPServer(unittest.TestCase):
         finally:
             if os.path.exists(tmp_store):
                 os.remove(tmp_store)
+
+    def test_corrupted_store_is_backed_up_not_wiped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "memory.json"
+            corrupt_payload = "{corrupted json from earlier crash"
+            store.write_text(corrupt_payload, encoding="utf-8")
+
+            mcp = PersistentNeuroMCP(store_path=store)
+            res = mcp.remember("New fact after recovery.")
+            self.assertIn("corrupt_backup", res)
+            backup = Path(res["corrupt_backup"])
+            self.assertTrue(backup.exists())
+            self.assertEqual(backup.read_text(encoding="utf-8"), corrupt_payload)
+            self.assertEqual(res["total_neurons"], 1)
+
+    def test_two_clients_sharing_store_preserve_both_facts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "shared.json"
+            client_a = PersistentNeuroMCP(store_path=store)
+            client_b = PersistentNeuroMCP(store_path=store)
+
+            client_a.remember("Client A fact: backend uses Go.")
+            client_b.remember("Client B fact: database uses ClickHouse.")
+
+            # Reload fresh and verify both facts survived
+            client_c = PersistentNeuroMCP(store_path=store)
+            self.assertEqual(client_c.stats()["neurons_allocated"], 2)
+            rec_a = client_a.recall("What database does it use?")
+            self.assertFalse(rec_a["abstained"])
+            self.assertIn("ClickHouse", rec_a["answer"])
 
 
 if __name__ == "__main__":

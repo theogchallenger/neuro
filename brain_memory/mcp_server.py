@@ -6,13 +6,19 @@ All memory writes, updates, and recalls run on local CPU with 0 LLM tokens.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List, Optional
+
+try:
+    import fcntl
+except ImportError:  # Windows fallback
+    fcntl = None  # type: ignore[assignment]
 
 from .hippocampus import BiophysicalHippocampalMemory
 
@@ -26,7 +32,7 @@ _STOP_WORDS = {
 
 
 class PersistentNeuroMCP:
-    """Biophysical Hippocampal Memory MCP server with atomic local JSON persistence."""
+    """Biophysical Hippocampal Memory MCP server with file-locked atomic persistence."""
 
     def __init__(self, store_path: Path = DEFAULT_STORE, abstain_mv: float = 2.5) -> None:
         self.store_path = store_path
@@ -34,7 +40,23 @@ class PersistentNeuroMCP:
         self.mem = BiophysicalHippocampalMemory()
         self._seen_texts: set[str] = set()
         self._turn_idx = 0
-        self._load()
+        self._last_mtime_ns: Optional[int] = None
+        self.last_corrupt_backup: Optional[str] = None
+        with self._file_lock():
+            self._sync_from_disk_unlocked()
+
+    @contextmanager
+    def _file_lock(self) -> Iterator[None]:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = self.store_path.with_suffix(self.store_path.suffix + ".lock")
+        with open(lock_path, "a+", encoding="utf-8") as lock_file:
+            if fcntl is not None:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                if fcntl is not None:
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
     @staticmethod
     def _split_clauses(text: str) -> List[str]:
@@ -69,20 +91,34 @@ class PersistentNeuroMCP:
                 added += 1
         return added
 
-    def _load(self) -> None:
+    def _sync_from_disk_unlocked(self) -> None:
         if not self.store_path.exists():
             return
+        stat = self.store_path.stat()
+        if self._last_mtime_ns is not None and stat.st_mtime_ns == self._last_mtime_ns:
+            return
         try:
-            data = json.loads(self.store_path.read_text(encoding="utf-8"))
-            for item in data.get("episodes", []):
-                text = str(item.get("text", "")).strip()
-                session_id = str(item.get("session_id", "antigravity"))
-                if text:
-                    self._observe(text, session_id=session_id)
+            raw_text = self.store_path.read_text(encoding="utf-8")
+            data = json.loads(raw_text)
+            if not isinstance(data, dict) or not isinstance(data.get("episodes"), list):
+                raise ValueError("Invalid Neuro store schema: expected {'episodes': [...]}")
         except Exception:
-            pass
+            backup_path = self.store_path.with_name(f"{self.store_path.name}.corrupt.{int(time.time() * 1000)}")
+            self.store_path.replace(backup_path)
+            self.last_corrupt_backup = str(backup_path)
+            self._last_mtime_ns = None
+            return
 
-    def _save(self) -> None:
+        for item in data["episodes"]:
+            if not isinstance(item, dict):
+                continue
+            text = str(item.get("text", "")).strip()
+            session_id = str(item.get("session_id", "antigravity"))
+            if text:
+                self._observe(text, session_id=session_id)
+        self._last_mtime_ns = stat.st_mtime_ns
+
+    def _save_unlocked(self) -> None:
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
         episodes = [
             {
@@ -92,23 +128,31 @@ class PersistentNeuroMCP:
             }
             for idx, meta in enumerate(self.mem.episode_meta)
         ]
-        tmp_path = self.store_path.with_suffix(".tmp")
+        tmp_path = self.store_path.with_name(f".{self.store_path.name}.{os.getpid()}.tmp")
         tmp_path.write_text(json.dumps({"episodes": episodes}, indent=2), encoding="utf-8")
         tmp_path.replace(self.store_path)
+        self._last_mtime_ns = self.store_path.stat().st_mtime_ns
 
     def remember(self, text: str, session_id: str = "antigravity") -> Dict[str, Any]:
-        added = self._observe(text, session_id=session_id)
-        if added > 0:
-            self._save()
-        return {
-            "added_neurons": added,
-            "total_neurons": len(self.mem.episode_meta),
-            "llm_tokens_used": 0,
-            "store_path": str(self.store_path),
-        }
+        with self._file_lock():
+            self._sync_from_disk_unlocked()
+            added = self._observe(text, session_id=session_id)
+            if added > 0:
+                self._save_unlocked()
+            out: Dict[str, Any] = {
+                "added_neurons": added,
+                "total_neurons": len(self.mem.episode_meta),
+                "llm_tokens_used": 0,
+                "store_path": str(self.store_path),
+            }
+            if self.last_corrupt_backup:
+                out["corrupt_backup"] = self.last_corrupt_backup
+            return out
 
     def recall(self, query: str, top_k: int = 12) -> Dict[str, Any]:
         t0 = time.perf_counter()
+        with self._file_lock():
+            self._sync_from_disk_unlocked()
         total = len(self.mem.episode_meta)
         if not self.mem.episode_meta or not (query or "").strip():
             return {
@@ -160,19 +204,26 @@ class PersistentNeuroMCP:
         }
 
     def stats(self) -> Dict[str, Any]:
-        return {
+        with self._file_lock():
+            self._sync_from_disk_unlocked()
+        out: Dict[str, Any] = {
             "neurons_allocated": len(self.mem.episode_meta),
             "abstain_mv": self.abstain_mv,
             "store_path": str(self.store_path),
             "llm_tokens_used": 0,
         }
+        if self.last_corrupt_backup:
+            out["corrupt_backup"] = self.last_corrupt_backup
+        return out
 
     def reset(self) -> Dict[str, Any]:
-        self.mem = BiophysicalHippocampalMemory()
-        self._seen_texts = set()
-        self._turn_idx = 0
-        if self.store_path.exists():
-            self.store_path.unlink()
+        with self._file_lock():
+            self.mem = BiophysicalHippocampalMemory()
+            self._seen_texts = set()
+            self._turn_idx = 0
+            self._last_mtime_ns = None
+            if self.store_path.exists():
+                self.store_path.unlink()
         return {"cleared": True, "total_neurons": 0, "store_path": str(self.store_path)}
 
 
