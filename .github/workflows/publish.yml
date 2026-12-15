@@ -1,4 +1,4 @@
-name: Publish neuro-memory to PyPI
+name: Publish neuro-agent-memory to PyPI
 
 on:
   push:

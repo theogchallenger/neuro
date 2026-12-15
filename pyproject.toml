@@ -3,8 +3,8 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "neuro-memory"
-version = "0.2.0"
+name = "neuro-agent-memory"
+version = "0.2.1"
 description = "Zero-LLM local biophysical memory MCP server for AI agents (CPU-only, crore-scale SQLite WAL + FTS5)."
 readme = "README.md"
 license = {text = "MIT"}
