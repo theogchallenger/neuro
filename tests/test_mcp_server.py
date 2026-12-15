@@ -350,6 +350,75 @@ class TestNeuroMCPServer(unittest.TestCase):
             self.assertIn("Hindi", alice_rec["answer"])
             self.assertIn("Spanish", alice_rec["answer"])
 
+    def test_legacy_json_v1_auto_migrates_to_sqlite_wal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "memory.json"
+            legacy_payload = {
+                "episodes": [
+                    {"id": 0, "text": "Project backend used Flask.", "session_id": "s1", "superseded": True},
+                    {"id": 1, "text": "Project backend uses FastAPI.", "session_id": "s1", "superseded": False},
+                ]
+            }
+            store.write_text(json.dumps(legacy_payload), encoding="utf-8")
+
+            mcp = PersistentNeuroMCP(store_path=store)
+            st = mcp.stats()
+            self.assertEqual(st["storage_engine"], "sqlite_wal_fts5")
+            self.assertEqual(st["neurons_allocated"], 2)
+            self.assertEqual(st["active_neurons"], 1)
+
+            rec = mcp.recall("What does Project backend use?")
+            self.assertIn("FastAPI", rec["answer"])
+            self.assertNotIn("Flask", rec["answer"])
+            self.assertTrue(any(p.name.startswith("memory.json.v1.bak.") for p in Path(tmpdir).iterdir()))
+
+    def test_temporal_before_vs_now_morphology_and_ca3_bridge(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "temporal.db"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember("Atul lives in Delhi.")
+            mcp.remember("Atul works at Google.")
+            mcp.remember("Atul now lives in Bangalore.")
+            mcp.remember("Atul now works at Neuro.")
+            mcp.remember("Atul studied Computer Science at IIT.")
+            mcp.remember("Team A deployed to AWS.")
+            mcp.remember("Team A migrated to GCP.")
+            mcp.remember("API gateway runs on port 8080.")
+            mcp.remember("API gateway switched to port 9000.")
+            mcp.remember("API gateway now runs on port 9443.")
+
+            # Reopen from disk to verify persisted CA3 Hebbian links & temporal state
+            mcp2 = PersistentNeuroMCP(store_path=store)
+
+            now_live = mcp2.recall("Where does Atul live now?")
+            self.assertIn("Bangalore", now_live["answer"])
+            self.assertNotIn("Delhi", now_live["answer"])
+            self.assertNotIn("Neuro", now_live["answer"])
+
+            before_live = mcp2.recall("Where did Atul live before?")
+            self.assertIn("Delhi", before_live["answer"])
+            self.assertNotIn("Bangalore", before_live["answer"])
+
+            active_past = mcp2.recall("What did Atul study at IIT?")
+            self.assertIn("Computer Science", active_past["answer"])
+
+            cloud_now = mcp2.recall("Where does Team A deploy now?")
+            self.assertIn("GCP", cloud_now["answer"])
+            self.assertNotIn("AWS", cloud_now["answer"])
+
+            cloud_before = mcp2.recall("Where did Team A deploy before?")
+            self.assertIn("AWS", cloud_before["answer"])
+            self.assertNotIn("GCP", cloud_before["answer"])
+
+            port_prev = mcp2.recall("What port did API gateway use previously?")
+            self.assertIn("8080", port_prev["answer"])
+            self.assertIn("9000", port_prev["answer"])
+            self.assertNotIn("9443", port_prev["answer"])
+
+            port_now = mcp2.recall("What port does API gateway run on now?")
+            self.assertIn("9443", port_now["answer"])
+            self.assertNotIn("8080", port_now["answer"])
+
 
 if __name__ == "__main__":
     unittest.main()
