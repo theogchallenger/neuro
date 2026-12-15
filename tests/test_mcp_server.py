@@ -129,6 +129,38 @@ class TestNeuroMCPServer(unittest.TestCase):
             self.assertIn("Jaipur", loc_rec["answer"])
             self.assertNotIn("Delhi", loc_rec["answer"])
 
+    def test_strict_abstention_on_partial_overlap_unknowns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "abstain.json"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember(
+                "Project Orion backend is written in Go.\n"
+                "Project Orion database uses ClickHouse.\n"
+                "Project Orion team lead is Meera.\n"
+                "Project Orion deploys on Kubernetes.\n"
+                "Project Orion target launch is August 10.\n"
+                "Backup server port is 9443.\n"
+                "Cluster eu-west-1 runs on ARM CPUs.\n"
+                "Office city is Bangalore.\n"
+                "Monitoring uses Prometheus.\n"
+                "Alert channel is Slack."
+            )
+
+            # Missing attribute on known entity -> must abstain
+            budget_res = mcp.recall("What is Project Orion's budget?")
+            self.assertTrue(budget_res["abstained"])
+            self.assertEqual(budget_res["matched_count"], 0)
+
+            # Unknown entity with known attribute -> must abstain
+            zeus_res = mcp.recall("What is Project Zeus's database?")
+            self.assertTrue(zeus_res["abstained"])
+            self.assertEqual(zeus_res["matched_count"], 0)
+
+            # Broad summary on known entity -> still recalls all 5 facts
+            sum_res = mcp.recall("Summarize Project Orion's tech stack, lead, and launch date.")
+            self.assertFalse(sum_res["abstained"])
+            self.assertEqual(sum_res["matched_count"], 5)
+
 
 if __name__ == "__main__":
     unittest.main()

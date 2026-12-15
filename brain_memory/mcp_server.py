@@ -27,7 +27,14 @@ DEFAULT_STORE = Path(os.environ.get("NEURO_STORE_PATH", str(Path.home() / ".neur
 _STOP_WORDS = {
     "what", "when", "where", "which", "who", "whom", "whose", "why", "how",
     "tell", "about", "everything", "the", "is", "are", "was", "were", "and",
-    "for", "with", "that", "this", "from", "have", "has", "had",
+    "for", "with", "that", "this", "from", "have", "has", "had", "does", "did",
+    "can", "could", "would", "should", "summarize", "summary", "overview",
+    "all", "know", "you", "your", "our", "their", "project", "team",
+}
+_NON_ENTITY_CAPS = {
+    "what", "when", "where", "which", "who", "whom", "whose", "why", "how",
+    "tell", "summarize", "list", "show", "give", "find", "check", "project",
+    "the", "is", "are", "was", "were", "does", "did", "can", "do",
 }
 
 
@@ -73,10 +80,26 @@ class PersistentNeuroMCP:
         return out or [text]
 
     @staticmethod
-    def _content_overlap(query: str, text: str) -> int:
-        qw = {w for w in re.findall(r"[a-z0-9]{3,}", query.lower()) if w not in _STOP_WORDS}
-        tw = {w for w in re.findall(r"[a-z0-9]{3,}", text.lower()) if w not in _STOP_WORDS}
-        return len(qw & tw)
+    def _extract_query_constraints(query: str) -> tuple[set[str], set[str], bool]:
+        q = (query or "").strip()
+        q_low = q.lower()
+        is_broad = any(
+            phrase in q_low
+            for phrase in ("summarize", "summary", "everything", "all about", "overview", "tell me about")
+        )
+        entities: set[str] = set()
+        for m in re.finditer(r"\b([A-Z][A-Za-z0-9_-]{1,})\b", q):
+            tok = m.group(1).lower()
+            if tok not in _NON_ENTITY_CAPS:
+                entities.add(tok)
+        for m in re.finditer(r"\bproject\s+([A-Za-z0-9_-]{2,})\b", q, flags=re.IGNORECASE):
+            entities.add(m.group(1).lower())
+
+        attr_words = {
+            w for w in re.findall(r"[a-z0-9]{3,}", q_low)
+            if w not in _STOP_WORDS and w not in entities
+        }
+        return entities, attr_words, is_broad
 
     @staticmethod
     def _extract_slot(text: str) -> Optional[tuple[str, str]]:
@@ -257,13 +280,25 @@ class PersistentNeuroMCP:
                 "llm_tokens_used": 0,
             }
 
+        entities, attr_words, is_broad = self._extract_query_constraints(query)
         co_fire_mv = max(1.2, best_mv * 0.45)
         kept = []
         seen_texts = set()
         for h in raw_hits:
             mv = float(h["score_mv"])
             txt = str(h["text"]).strip()
-            has_overlap = self._content_overlap(query, txt) > 0
+            txt_low = txt.lower()
+            txt_words = set(re.findall(r"[a-z0-9]{3,}", txt_low))
+
+            # Entity gate: every named entity in query must exist in the candidate fact
+            if entities and not all(re.search(rf"\b{re.escape(ent)}\b", txt_low) for ent in entities):
+                continue
+
+            # Attribute gate: for specific (non-broad) queries, require at least 1 target attribute word
+            if not is_broad and attr_words and not (attr_words & txt_words):
+                continue
+
+            has_overlap = len((entities | attr_words) & txt_words) > 0
             if mv < self.abstain_mv and not (has_overlap and mv >= co_fire_mv):
                 continue
             if txt in seen_texts:
