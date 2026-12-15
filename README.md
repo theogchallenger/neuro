@@ -50,7 +50,27 @@ Verified with `gemini-flash-lite-latest` and `brain_memory.mcp_server` (`stdio` 
 
 ## Quickstart
 
-### 1. Install & Verify (1 Command)
+### For Non-Technical Users (1-Click / No Coding Needed)
+
+**Option A — 1-Line Auto-Setup (Installs Neuro + Auto-connects Claude Desktop & Cursor):**
+- **Mac / Linux** (open Terminal and paste):
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/theogchallenger/neuro/main/install.sh | bash
+  ```
+- **Windows** (open PowerShell and paste):
+  ```powershell
+  irm https://raw.githubusercontent.com/theogchallenger/neuro/main/install.ps1 | iex
+  ```
+
+**Option B — Download ZIP & Double-Click (Zero Terminal Commands):**
+1. Click the green **`<> Code`** button above → **`Download ZIP`**, and unzip it.
+2. Double-click **`Start_Neuro.command`** (Mac) or **`Start_Neuro.bat`** (Windows) — it opens Neuro directly in your browser.
+
+---
+
+### For Developers
+
+#### 1. Install & Verify (1 Command)
 
 ```bash
 pip install git+https://github.com/theogchallenger/neuro.git
