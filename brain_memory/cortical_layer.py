@@ -292,7 +292,7 @@ class HumanCorticalLayer:
         fwd = self.forward(norm_x, context_vec=context_vec, now_ts=now_ts, threshold_override=0.30, _pre_centered=True)
         pred = fwd.winner_ids[0] if fwd.winner_ids else None
 
-        if self.learning_rule == "urbanczik_senn":
+        if self.learning_rule == "urbanczik_senn" and context_vec is None:
             t_neuron = self.neurons[target_idx]
             if not [b for b in t_neuron._active_branches() if len(b.weights) == self.input_dim]:
                 t_neuron.branches = []

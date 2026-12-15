@@ -18,8 +18,8 @@ WHAT_TO_CREATE_NEW.md
 NEURO_LAUNCH_DOSSIER.*
 NEURO_LAUNCH_PAGE_COPY.*
 NEURO_STARTUP_LAUNCH_KIT.*
-neuro_logo.png
-neuro_cover.png
-neuro_mascot.svg
-problem.md
-setup.py
+/neuro_logo.png
+/neuro_cover.png
+/neuro_mascot.svg
+/problem.md
+/setup.py

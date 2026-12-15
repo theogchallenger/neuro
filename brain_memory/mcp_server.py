@@ -329,7 +329,9 @@ class PersistentNeuroMCP:
             out["corrupt_backup"] = self.last_corrupt_backup
         return out
 
-    def reset(self) -> Dict[str, Any]:
+    def reset(self, confirm: bool = False) -> Dict[str, Any]:
+        if not confirm:
+            raise ValueError("Refusing to wipe Neuro memory without confirm=true.")
         with self._file_lock():
             self.mem = BiophysicalHippocampalMemory()
             self._seen_texts = set()
@@ -374,8 +376,14 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "neuro_reset",
-        "description": "Clear all saved Neuro memories from local storage.",
-        "inputSchema": {"type": "object", "properties": {}},
+        "description": "Clear all saved Neuro memories from local storage. Requires confirm=true.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "confirm": {"type": "boolean", "description": "Must be true to confirm wiping all memories.", "default": False}
+            },
+            "required": ["confirm"],
+        },
     },
 ]
 
@@ -430,7 +438,7 @@ def main() -> None:
                 elif name == "neuro_stats":
                     out = server.stats()
                 elif name == "neuro_reset":
-                    out = server.reset()
+                    out = server.reset(confirm=bool(args.get("confirm", False)))
                 else:
                     raise ValueError(f"Unknown tool: {name}")
 

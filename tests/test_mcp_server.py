@@ -161,6 +161,18 @@ class TestNeuroMCPServer(unittest.TestCase):
             self.assertFalse(sum_res["abstained"])
             self.assertEqual(sum_res["matched_count"], 5)
 
+    def test_reset_requires_explicit_confirm(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "reset.json"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember("Important fact to keep.")
+            with self.assertRaises(ValueError):
+                mcp.reset()
+            self.assertEqual(mcp.stats()["neurons_allocated"], 1)
+            res = mcp.reset(confirm=True)
+            self.assertTrue(res["cleared"])
+            self.assertEqual(mcp.stats()["neurons_allocated"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

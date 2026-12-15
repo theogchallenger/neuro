@@ -148,7 +148,7 @@ def run_ag_news_cil() -> None:
 
 
 if __name__ == "__main__":
-    default_lme = "/Users/atul/.gemini/antigravity/brain/4f0dde17-67f3-430b-afe0-9abc8386a260/scratch/longmemeval_s_cleaned.json"
+    default_lme = os.environ.get("LONGMEMEVAL_PATH", "data/longmemeval_s_cleaned.json")
     run_single_cell_dcaap_xor()
     run_uci_wine_cil()
     run_uci_optdigits_cil()
