@@ -66,6 +66,12 @@ Verified with `gemini-flash-lite-latest` and `brain_memory.mcp_server` (`stdio` 
 1. Click the green **`<> Code`** button above → **`Download ZIP`**, and unzip it.
 2. Double-click **`Start_Neuro.command`** (Mac) or **`Start_Neuro.bat`** (Windows) — it opens Neuro directly in your browser.
 
+**Option C — Ready-to-Use Prompts (Once Connected to Claude / Cursor / Antigravity):**
+Just type in plain English — no commands needed:
+- **Save anything:** `"Remember this in Neuro: My startup is called Neuro, our launch date is Jan 15, and our backup port is 9443."`
+- **Ask later (even in a brand-new chat):** `"Use Neuro to recall everything you know about my startup."`
+- **Check how many memories are saved:** `"Check Neuro stats."`
+
 ---
 
 ### For Developers
