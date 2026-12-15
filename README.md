@@ -48,38 +48,24 @@ Previously measured against **sending the full history** to `gemini-flash-lite-l
 
 ---
 
-## Quickstart
+## Installation (Universal — Any MCP Client)
 
-### For Non-Technical Users (1-Click / No Coding Needed)
-
-**Option A — 1-Line Auto-Setup (Installs Neuro + Auto-connects Claude Desktop & Cursor):**
-- **Mac / Linux** (open Terminal and paste):
+### 1. Install
+- **Mac / Linux:**
   ```bash
   curl -fsSL https://raw.githubusercontent.com/theogchallenger/neuro/main/install.sh | bash
   ```
-- **Windows** (open PowerShell and paste):
+- **Windows (PowerShell):**
   ```powershell
   irm https://raw.githubusercontent.com/theogchallenger/neuro/main/install.ps1 | iex
   ```
+- **Any Python 3.9+ environment:**
+  ```bash
+  pip install git+https://github.com/theogchallenger/neuro.git
+  ```
 
-**Option B — Ready-to-Use Prompts (Once Connected):**
-Just type in plain English — no commands needed:
-- **Save:** `"Remember this in Neuro: Project Orion team lead is Meera, launch date is Aug 10."`
-- **Recall:** `"Use Neuro to recall everything about Project Orion."`
-- **Stats:** `"Check Neuro stats."`
-
----
-
-### For Developers
-
-#### 1. Install & Verify (1 Command)
-
-```bash
-pip install git+https://github.com/theogchallenger/neuro.git
-neuro-verify
-```
-
-#### 2. Connect as an MCP Server (Claude, Cursor, Antigravity, Gemini CLI)
+### 2. Connect to Your AI / MCP Client
+Add this to your AI app's MCP configuration file, then restart the app:
 
 ```json
 {
@@ -91,22 +77,30 @@ neuro-verify
 }
 ```
 
-<details>
-<summary>Or run from a local clone without global install</summary>
+> If you used the 1-line installer (`install.sh` / `install.ps1`), use `~/.neuro/venv/bin/neuro-mcp` (Mac/Linux) or `%USERPROFILE%\.neuro\venv\Scripts\neuro-mcp.exe` (Windows) as `"command"` (Claude Desktop and Cursor are configured automatically).
 
-```json
-{
-  "mcpServers": {
-    "neuro": {
-      "command": "python3",
-      "args": ["-m", "brain_memory.mcp_server"],
-      "cwd": "/path/to/neuro"
-    }
-  }
-}
+### 3. Verify
+```bash
+neuro-verify
 ```
 
-</details>
+---
+
+## Prompts for Any AI Agent
+
+### Universal Auto-Setup Prompt
+Paste this into **any** AI coding agent or assistant to have it install and wire Neuro for you:
+
+```text
+Install https://github.com/theogchallenger/neuro locally using `pip install git+https://github.com/theogchallenger/neuro.git`, run `neuro-verify` to confirm it passes, and add the `neuro-mcp` MCP server to my MCP configuration.
+```
+
+### Everyday Memory Prompts
+Once connected, use plain English in any AI chat:
+- **Save:** `"Remember this in Neuro: Project Orion team lead is Meera, server runs on port 9000."`
+- **Update:** `"Update Neuro: Project Orion server now runs on port 9443."`
+- **Recall:** `"Recall from Neuro everything about Project Orion."`
+- **Stats:** `"Check Neuro stats."`
 
 ---
 
