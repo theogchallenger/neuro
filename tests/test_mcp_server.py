@@ -286,6 +286,70 @@ class TestNeuroMCPServer(unittest.TestCase):
             second = setup_auto_memory_rules(home=fake_home)
             self.assertEqual(second, [])
 
+    def test_inhibitory_negation_supersedes_affirmative_fact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "neg.json"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember(
+                "Project Orion uses Redis for caching.\n"
+                "Backup port is 9443.\n"
+                "Team lead is Meera.\n"
+                "Region is eu-west."
+            )
+            upd = mcp.remember("Project Orion does NOT use Redis anymore.")
+            self.assertEqual(upd["superseded_count"], 1)
+            rec = mcp.recall("Does Project Orion use Redis?")
+            self.assertFalse(rec["abstained"])
+            self.assertIn("NOT use Redis", rec["answer"])
+            self.assertNotIn("for caching", rec["answer"])
+
+    def test_nmph_dg_entity_guard_updates_and_preserves_siblings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "nmph.json"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember(
+                "Project Orion backend uses Go.\n"
+                "Project Orion database uses ClickHouse.\n"
+                "Redis maxmemory is 2GB.\n"
+                "Postgres shared_buffers is 2GB.\n"
+                "Service X runs on CPU.\n"
+                "Service Y runs on GPU.\n"
+                "Team A sprint ends Friday.\n"
+                "Team B sprint ends Friday.\n"
+                "Alice speaks English.\n"
+                "Alice speaks Hindi.\n"
+                "Alice speaks Spanish."
+            )
+            upd = mcp.remember(
+                "We switched Project Orion backend from Go to Rust.\n"
+                "Redis maxmemory increased to 8GB.\n"
+                "Service X no longer runs on CPU.\n"
+                "Team A sprint moved to Monday."
+            )
+            self.assertEqual(upd["superseded_count"], 4)
+
+            backend = mcp.recall("What is Project Orion backend?")
+            self.assertIn("Rust", backend["answer"])
+            self.assertNotIn("uses Go", backend["answer"])
+
+            redis_rec = mcp.recall("What is Redis maxmemory?")
+            self.assertIn("8GB", redis_rec["answer"])
+            self.assertNotIn("2GB", redis_rec["answer"])
+
+            pg_rec = mcp.recall("What is Postgres shared_buffers?")
+            self.assertIn("2GB", pg_rec["answer"])
+
+            sy_rec = mcp.recall("What does Service Y run on?")
+            self.assertIn("GPU", sy_rec["answer"])
+
+            tb_rec = mcp.recall("When does Team B sprint end?")
+            self.assertIn("Friday", tb_rec["answer"])
+
+            alice_rec = mcp.recall("What languages does Alice speak?")
+            self.assertIn("English", alice_rec["answer"])
+            self.assertIn("Hindi", alice_rec["answer"])
+            self.assertIn("Spanish", alice_rec["answer"])
+
 
 if __name__ == "__main__":
     unittest.main()

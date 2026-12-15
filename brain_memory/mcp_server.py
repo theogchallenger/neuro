@@ -22,6 +22,23 @@ except ImportError:  # Windows fallback
 
 from .hippocampus import BiophysicalHippocampalMemory
 
+_NEG_RE = re.compile(
+    r"\b(?:not|never|no\s+longer|stopped|ceased|without|don't|doesn't|didn't|won't|can't)\b",
+    re.IGNORECASE,
+)
+_NEG_STRIP_RE = re.compile(
+    r"\b(?:does\s+not|do\s+not|did\s+not|will\s+not|cannot|can\s+not|not|never|no\s+longer|anymore|stopped|ceased|don't|doesn't|didn't|won't|can't)\b",
+    re.IGNORECASE,
+)
+_CHANGE_CUE_RE = re.compile(
+    r"\b(?:now|currently|anymore|switched|changed|migrated|moved|updated|increased|decreased|replaced|took\s+over|instead\s+of|no\s+longer|re-enabled|disabled)\b",
+    re.IGNORECASE,
+)
+_GENERIC_HEADS = {
+    "the", "a", "an", "i", "we", "senior", "lead", "primary", "backup",
+    "user", "team", "service", "feature", "project",
+}
+
 
 DEFAULT_STORE = Path(os.environ.get("NEURO_STORE_PATH", str(Path.home() / ".neuro" / "memory.json")))
 MAX_REMEMBER_BYTES = 1024 * 1024  # 1 MB per write call
@@ -36,6 +53,7 @@ _STOP_WORDS = {
     "can", "could", "would", "should", "summarize", "summary", "overview",
     "all", "know", "you", "your", "our", "their", "project", "team",
 }
+_NMPH_STOP_WORDS = _STOP_WORDS - {"project", "team"}
 _NON_ENTITY_CAPS = {
     "what", "when", "where", "which", "who", "whom", "whose", "why", "how",
     "tell", "summarize", "list", "show", "give", "find", "check", "project",
@@ -93,6 +111,10 @@ class PersistentNeuroMCP:
         self._superseded_ids: set[int] = set()
         self._slot_to_ids: Dict[str, List[int]] = {}
         self._sem_tag_to_ids: Dict[str, List[int]] = {}
+        self._ep_neg: Dict[int, bool] = {}
+        self._ep_core_tokens: Dict[int, set[str]] = {}
+        self._ep_seq: Dict[int, List[str]] = {}
+        self._ep_entities: Dict[int, set[str]] = {}
         self._turn_idx = 0
         self._last_mtime_ns: Optional[int] = None
         self.last_corrupt_backup: Optional[str] = None
@@ -220,7 +242,46 @@ class PersistentNeuroMCP:
 
         return None
 
-    def _observe(self, text: str, session_id: str = "antigravity", superseded: bool = False) -> tuple[int, List[Dict[str, Any]]]:
+    @staticmethod
+    def _has_negation(text: str) -> bool:
+        return bool(_NEG_RE.search(text or ""))
+
+    @staticmethod
+    def _ordered_content_tokens(text: str) -> List[str]:
+        preserved = re.sub(r"(?<!^)\b([A-Z])\b", lambda m: f"id_{m.group(1).lower()}", text or "")
+        cleaned = _NEG_STRIP_RE.sub(" ", preserved.lower())
+        out: List[str] = []
+        for w in re.findall(r"[a-z0-9_]{2,}", cleaned):
+            if w in _NMPH_STOP_WORDS or w in {"caching", "anymore", "written", "in", "on", "at", "to", "as", "by", "of"}:
+                continue
+            if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "is", "us", "os")):
+                w = w[:-1]
+            out.append(w)
+        return out
+
+    @staticmethod
+    def _non_value_entities(text: str, slot_val: str = "") -> set[str]:
+        ents: set[str] = set()
+        clean_text = re.sub(r"[.!?]+$", "", (text or "").strip())
+        val_low = slot_val.lower()
+        for m in re.finditer(r"\b([A-Z][A-Za-z0-9_-]*)\b", clean_text):
+            tok = m.group(1).lower()
+            if m.start() == 0 and tok in _GENERIC_HEADS:
+                continue
+            if len(tok) == 1 and m.start() == 0:
+                continue
+            if m.end() >= len(clean_text) - 1:
+                continue
+            if val_low and tok in val_low:
+                continue
+            ents.add(f"id_{tok}" if len(tok) == 1 else tok)
+        return ents
+
+    @staticmethod
+    def _core_tokens(text: str) -> set[str]:
+        return set(PersistentNeuroMCP._ordered_content_tokens(text))
+
+    def _observe(self, text: str, session_id: str = "antigravity", superseded: bool = False, from_disk: bool = False) -> tuple[int, List[Dict[str, Any]]]:
         clean = (text or "").replace("\x00", "").strip()
         if not clean:
             return 0, []
@@ -231,22 +292,100 @@ class PersistentNeuroMCP:
                 continue
             if len(self.mem.episode_meta) >= MAX_EPISODES:
                 raise ValueError(f"Episode limit reached ({MAX_EPISODES})")
+
+            is_neg = self._has_negation(clause)
+            has_change_cue = bool(_CHANGE_CUE_RE.search(clause))
+            new_seq = self._ordered_content_tokens(clause)
+            new_toks = set(new_seq)
+            slot_info = None if superseded else self._extract_slot(clause)
+            slot_val = slot_info[1] if slot_info is not None else ""
+            new_ents = self._non_value_entities(clause, slot_val=slot_val)
+
+            # Pre-absorb NMPH + DG Entity Guard check (only when not loading from disk & has change/polarity cue)
+            nmph_supersede: List[int] = []
+            if not superseded and not from_disk and self.mem.episode_meta and (is_neg or has_change_cue):
+                hits = self.mem.recall(clause, top_k=15, use_ca3_hop=False)
+                for h in hits:
+                    old_id = int(h["ep_idx"])
+                    if old_id in self._superseded_ids:
+                        continue
+                    old_seq = self._ep_seq.get(old_id, [])
+                    old_toks = self._ep_core_tokens.get(old_id, set())
+                    if not old_toks:
+                        continue
+                    shared = old_toks & new_toks
+                    new_only = new_toks - old_toks
+                    reactivation_ratio = len(shared) / len(old_toks)
+                    polarity_flip = (self._ep_neg.get(old_id, False) != is_neg)
+
+                    old_ents = self._ep_entities.get(old_id, set())
+                    dg_diff_head = (len(old_seq) >= 3 and old_seq[0] not in new_toks)
+                    dg_diff_ent = bool(old_ents and any(e not in new_toks for e in old_ents))
+
+                    if (
+                        not dg_diff_head
+                        and not dg_diff_ent
+                        and reactivation_ratio >= 0.60
+                        and len(shared) >= 2
+                        and (len(new_only) >= 1 or polarity_flip)
+                    ):
+                        nmph_supersede.append(old_id)
+
             ep_idx = self.mem.absorb_turn(clause, session_id=session_id, turn_idx=self._turn_idx)
             if ep_idx >= 0:
                 self._seen_texts.add(clause)
                 self._turn_idx += 1
                 added += 1
+                self._ep_neg[ep_idx] = is_neg
+                self._ep_seq[ep_idx] = new_seq
+                self._ep_core_tokens[ep_idx] = new_toks
+                self._ep_entities[ep_idx] = new_ents
                 if superseded:
                     self._superseded_ids.add(ep_idx)
                     continue
                 for stag in self._semantic_tags(clause):
                     self._sem_tag_to_ids.setdefault(stag, []).append(ep_idx)
-                slot_info = self._extract_slot(clause)
+
+                # Apply NMPH + Polarity supersedes
+                for old_id in nmph_supersede:
+                    if old_id not in self._superseded_ids:
+                        self._superseded_ids.add(old_id)
+                        replaced.append({
+                            "old_id": old_id,
+                            "old_text": str(self.mem.episode_meta[old_id]["text"]),
+                            "new_id": ep_idx,
+                            "new_text": clause,
+                        })
+
+                # Also check direct polarity flip for small stores where recall top_k might miss
+                if not from_disk and new_toks:
+                    for old_id, old_toks in list(self._ep_core_tokens.items()):
+                        if old_id == ep_idx or old_id in self._superseded_ids:
+                            continue
+                        if self._ep_neg.get(old_id, False) == is_neg or not old_toks:
+                            continue
+                        old_seq = self._ep_seq.get(old_id, [])
+                        old_ents = self._ep_entities.get(old_id, set())
+                        if (len(old_seq) >= 3 and old_seq[0] not in new_toks) or (old_ents and any(e not in new_toks for e in old_ents)):
+                            continue
+                        union_sz = len(new_toks | old_toks)
+                        if union_sz and (len(new_toks & old_toks) / union_sz) >= 0.60:
+                            self._superseded_ids.add(old_id)
+                            replaced.append({
+                                "old_id": old_id,
+                                "old_text": str(self.mem.episode_meta[old_id]["text"]),
+                                "new_id": ep_idx,
+                                "new_text": clause,
+                            })
+
                 if slot_info is not None:
                     slot_key, _val = slot_info
                     prev_ids = self._slot_to_ids.get(slot_key, [])
                     for old_id in prev_ids:
                         if old_id not in self._superseded_ids:
+                            old_ents = self._ep_entities.get(old_id, set())
+                            if old_ents and new_ents and old_ents != new_ents and not (old_ents & new_ents):
+                                continue
                             self._superseded_ids.add(old_id)
                             replaced.append({
                                 "old_id": old_id,
@@ -283,7 +422,7 @@ class PersistentNeuroMCP:
             session_id = str(item.get("session_id", "antigravity"))
             superseded = bool(item.get("superseded", False))
             if text:
-                self._observe(text, session_id=session_id, superseded=superseded)
+                self._observe(text, session_id=session_id, superseded=superseded, from_disk=True)
         self._last_mtime_ns = stat.st_mtime_ns
 
     def _save_unlocked(self) -> None:
@@ -392,7 +531,17 @@ class PersistentNeuroMCP:
                 "llm_tokens_used": 0,
             }
 
-        entities, attr_words, is_broad = self._extract_query_constraints(query)
+        def _norm_wset(text_val: str) -> set[str]:
+            return {
+                (w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "is", "us", "os")) else w)
+                for w in re.findall(r"[a-z0-9]{3,}", text_val)
+            }
+
+        entities, raw_attr_words, is_broad = self._extract_query_constraints(query)
+        attr_words = {
+            (w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "is", "us", "os")) else w)
+            for w in raw_attr_words
+        }
         co_fire_mv = max(1.2, best_mv * 0.45)
         kept = []
         seen_texts = set()
@@ -400,7 +549,7 @@ class PersistentNeuroMCP:
             mv = float(h["score_mv"])
             txt = str(h["text"]).strip()
             txt_low = txt.lower()
-            txt_words = set(re.findall(r"[a-z0-9]{3,}", txt_low))
+            txt_words = _norm_wset(txt_low)
 
             # Entity gate: every named entity in query must exist in the candidate fact
             if entities and not all(re.search(rf"\b{re.escape(ent)}\b", txt_low) for ent in entities):
@@ -457,6 +606,10 @@ class PersistentNeuroMCP:
             self._superseded_ids = set()
             self._slot_to_ids = {}
             self._sem_tag_to_ids = {}
+            self._ep_neg = {}
+            self._ep_core_tokens = {}
+            self._ep_seq = {}
+            self._ep_entities = {}
             self._turn_idx = 0
             self._last_mtime_ns = None
             if self.store_path.exists():
