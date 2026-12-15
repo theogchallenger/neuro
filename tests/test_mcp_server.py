@@ -96,6 +96,39 @@ class TestNeuroMCPServer(unittest.TestCase):
             self.assertFalse(rec_a["abstained"])
             self.assertIn("ClickHouse", rec_a["answer"])
 
+    def test_contradiction_update_supersedes_old_fact_and_persists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "contra.json"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember(
+                "Project Orion backend uses Go.\n"
+                "Project Orion team lead is Kabir.\n"
+                "I live in Delhi.\n"
+                "Backup server port is 9443.\n"
+                "Cluster eu-west-1 runs on ARM CPUs.\n"
+                "Database is ClickHouse.\n"
+                "Target latency is under 10 ms.\n"
+                "Office city is Bangalore."
+            )
+            upd = mcp.remember("Project Orion team lead is now Meera.\nI live in Jaipur.")
+            self.assertEqual(upd["superseded_count"], 2)
+
+            # Query team lead -> only Meera, never Kabir
+            lead_rec = mcp.recall("Who is Project Orion team lead?")
+            self.assertFalse(lead_rec["abstained"])
+            self.assertIn("Meera", lead_rec["answer"])
+            self.assertNotIn("Kabir", lead_rec["answer"])
+
+            # Reload from disk -> superseded state must persist
+            mcp2 = PersistentNeuroMCP(store_path=store)
+            lead_rec2 = mcp2.recall("Who is Project Orion team lead?")
+            self.assertIn("Meera", lead_rec2["answer"])
+            self.assertNotIn("Kabir", lead_rec2["answer"])
+
+            loc_rec = mcp2.recall("Where do I live?")
+            self.assertIn("Jaipur", loc_rec["answer"])
+            self.assertNotIn("Delhi", loc_rec["answer"])
+
 
 if __name__ == "__main__":
     unittest.main()

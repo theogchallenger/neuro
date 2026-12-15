@@ -39,6 +39,8 @@ class PersistentNeuroMCP:
         self.abstain_mv = abstain_mv
         self.mem = BiophysicalHippocampalMemory()
         self._seen_texts: set[str] = set()
+        self._superseded_ids: set[int] = set()
+        self._slot_to_ids: Dict[str, List[int]] = {}
         self._turn_idx = 0
         self._last_mtime_ns: Optional[int] = None
         self.last_corrupt_backup: Optional[str] = None
@@ -76,11 +78,62 @@ class PersistentNeuroMCP:
         tw = {w for w in re.findall(r"[a-z0-9]{3,}", text.lower()) if w not in _STOP_WORDS}
         return len(qw & tw)
 
-    def _observe(self, text: str, session_id: str = "antigravity") -> int:
+    @staticmethod
+    def _extract_slot(text: str) -> Optional[tuple[str, str]]:
+        """Extract (slot_key, normalized_value) for single-valued factual statements."""
+        clean = re.sub(r"[.!?]+$", "", (text or "").strip())
+        if not clean:
+            return None
+
+        # Pattern 1: "Key: Value"
+        m_colon = re.match(r"^([A-Za-z0-9 _'-]{2,50}):\s+(.+)$", clean)
+        if m_colon:
+            subj = re.sub(r"\s+", " ", m_colon.group(1).strip().lower())
+            val = re.sub(r"\s+", " ", m_colon.group(2).strip().lower())
+            return f"kv:{subj}", val
+
+        # Pattern 2: "<subject> <relation> [now|currently] <value>"
+        m = re.match(
+            r"^(.+?)\s+(is|are|was|were|live in|lives in|moved to|switched to|changed to|work at|works at)\s+(?:(?:now|currently|actually)\s+)?(.+)$",
+            clean,
+            flags=re.IGNORECASE,
+        )
+        if m:
+            subj = re.sub(r"\s+", " ", m.group(1).strip().lower())
+            subj = re.sub(r"'s$", "", subj)
+            rel = m.group(2).strip().lower()
+            val = re.sub(r"^(?:now|currently|actually)\s+", "", m.group(3).strip().lower())
+            val = re.sub(r"\s+", " ", val)
+            if rel in {"live in", "lives in", "moved to"}:
+                rel_key = "location"
+            elif rel in {"work at", "works at"}:
+                rel_key = "workplace"
+            elif rel in {"is", "are", "was", "were", "switched to", "changed to"}:
+                rel_key = "is"
+            else:
+                rel_key = rel
+            if len(subj) >= 1 and len(val) >= 1:
+                return f"{rel_key}:{subj}", val
+
+        # Pattern 3: "<subject> (uses|runs on) <value>" when subject names a singular component
+        m_use = re.match(
+            r"^(.+?\b(?:database|db|backend|frontend|cache|engine|framework|stack|server|os|model|storage))\s+(uses|use|runs on|run on)\s+(?:(?:now|currently)\s+)?(.+)$",
+            clean,
+            flags=re.IGNORECASE,
+        )
+        if m_use:
+            subj = re.sub(r"\s+", " ", m_use.group(1).strip().lower())
+            val = re.sub(r"\s+", " ", m_use.group(3).strip().lower())
+            return f"uses:{subj}", val
+
+        return None
+
+    def _observe(self, text: str, session_id: str = "antigravity", superseded: bool = False) -> tuple[int, List[Dict[str, Any]]]:
         clean = (text or "").strip()
         if not clean:
-            return 0
+            return 0, []
         added = 0
+        replaced: List[Dict[str, Any]] = []
         for clause in self._split_clauses(clean):
             if clause in self._seen_texts:
                 continue
@@ -89,7 +142,24 @@ class PersistentNeuroMCP:
                 self._seen_texts.add(clause)
                 self._turn_idx += 1
                 added += 1
-        return added
+                if superseded:
+                    self._superseded_ids.add(ep_idx)
+                    continue
+                slot_info = self._extract_slot(clause)
+                if slot_info is not None:
+                    slot_key, _val = slot_info
+                    prev_ids = self._slot_to_ids.get(slot_key, [])
+                    for old_id in prev_ids:
+                        if old_id not in self._superseded_ids:
+                            self._superseded_ids.add(old_id)
+                            replaced.append({
+                                "old_id": old_id,
+                                "old_text": str(self.mem.episode_meta[old_id]["text"]),
+                                "new_id": ep_idx,
+                                "new_text": clause,
+                            })
+                    self._slot_to_ids.setdefault(slot_key, []).append(ep_idx)
+        return added, replaced
 
     def _sync_from_disk_unlocked(self) -> None:
         if not self.store_path.exists():
@@ -114,8 +184,9 @@ class PersistentNeuroMCP:
                 continue
             text = str(item.get("text", "")).strip()
             session_id = str(item.get("session_id", "antigravity"))
+            superseded = bool(item.get("superseded", False))
             if text:
-                self._observe(text, session_id=session_id)
+                self._observe(text, session_id=session_id, superseded=superseded)
         self._last_mtime_ns = stat.st_mtime_ns
 
     def _save_unlocked(self) -> None:
@@ -125,6 +196,7 @@ class PersistentNeuroMCP:
                 "id": idx,
                 "text": str(meta.get("text", "")),
                 "session_id": str(meta.get("session_id", "antigravity")),
+                "superseded": idx in self._superseded_ids,
             }
             for idx, meta in enumerate(self.mem.episode_meta)
         ]
@@ -136,12 +208,15 @@ class PersistentNeuroMCP:
     def remember(self, text: str, session_id: str = "antigravity") -> Dict[str, Any]:
         with self._file_lock():
             self._sync_from_disk_unlocked()
-            added = self._observe(text, session_id=session_id)
+            added, replaced = self._observe(text, session_id=session_id)
             if added > 0:
                 self._save_unlocked()
             out: Dict[str, Any] = {
                 "added_neurons": added,
                 "total_neurons": len(self.mem.episode_meta),
+                "active_neurons": len(self.mem.episode_meta) - len(self._superseded_ids),
+                "superseded_count": len(replaced),
+                "replaced": replaced,
                 "llm_tokens_used": 0,
                 "store_path": str(self.store_path),
             }
@@ -165,8 +240,11 @@ class PersistentNeuroMCP:
                 "llm_tokens_used": 0,
             }
 
-        pool_k = min(total, max(top_k, 1))
-        raw_hits = self.mem.recall(query, top_k=pool_k, use_ca3_hop=False)
+        pool_k = min(total, max(top_k + len(self._superseded_ids), 1))
+        raw_hits = [
+            h for h in self.mem.recall(query, top_k=pool_k, use_ca3_hop=False)
+            if int(h["ep_idx"]) not in self._superseded_ids
+        ]
         best_mv = float(raw_hits[0]["score_mv"]) if raw_hits else 0.0
         if not raw_hits or best_mv < self.abstain_mv:
             return {
@@ -220,6 +298,8 @@ class PersistentNeuroMCP:
         with self._file_lock():
             self.mem = BiophysicalHippocampalMemory()
             self._seen_texts = set()
+            self._superseded_ids = set()
+            self._slot_to_ids = {}
             self._turn_idx = 0
             self._last_mtime_ns = None
             if self.store_path.exists():
