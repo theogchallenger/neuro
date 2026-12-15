@@ -3,12 +3,32 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "neuro"
-version = "0.1.0"
-description = "Self-learning biophysical digital neuron (0 LLMs, 0 backpropagation, CPU-only)."
+name = "neuro-memory"
+version = "0.2.0"
+description = "Zero-LLM local biophysical memory MCP server for AI agents (CPU-only, crore-scale SQLite WAL + FTS5)."
 readme = "README.md"
+license = {text = "MIT"}
 requires-python = ">=3.9"
+authors = [{name = "Neuro"}]
+keywords = ["mcp", "memory", "ai-agents", "biophysical", "neuron", "local-first", "sqlite"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = ["numpy>=1.22"]
+
+[project.urls]
+Homepage = "https://github.com/theogchallenger/neuro"
+Repository = "https://github.com/theogchallenger/neuro"
+Issues = "https://github.com/theogchallenger/neuro/issues"
 
 [project.scripts]
 neuro-verify = "brain_memory.verify:main"
