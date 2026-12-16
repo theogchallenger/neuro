@@ -419,6 +419,34 @@ class TestNeuroMCPServer(unittest.TestCase):
             self.assertIn("9443", port_now["answer"])
             self.assertNotIn("8080", port_now["answer"])
 
+    def test_deployed_then_migrated_supersedes_for_short_subject(self) -> None:
+        # Regression: "App deployed to AWS" then "App migrated to GCP" share
+        # only the subject token, so supersession must come from the
+        # deployment slot, not token overlap.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "deploy.db"
+            mcp = PersistentNeuroMCP(store_path=store)
+            mcp.remember("App deployed to AWS")
+            upd = mcp.remember("App migrated to GCP")
+            self.assertEqual(upd["superseded_count"], 1)
+            self.assertEqual(upd["active_neurons"], 1)
+            mcp.remember("Project Orion team lead is Kabir")
+            mcp.remember("Project Orion team lead is Meera")
+
+            mcp2 = PersistentNeuroMCP(store_path=store)
+            now = mcp2.recall("Where is app deployed now?")
+            self.assertIn("GCP", now["answer"])
+            self.assertNotIn("AWS", now["answer"])
+
+            before = mcp2.recall("Where was app deployed before?")
+            self.assertIn("AWS", before["answer"])
+            self.assertNotIn("GCP", before["answer"])
+
+            lead_now = mcp2.recall("Who is Orion lead now?")
+            self.assertIn("Meera", lead_now["answer"])
+            lead_before = mcp2.recall("Who was Orion lead before?")
+            self.assertIn("Kabir", lead_before["answer"])
+
 
 if __name__ == "__main__":
     unittest.main()

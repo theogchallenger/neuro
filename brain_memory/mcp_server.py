@@ -213,6 +213,24 @@ class PersistentNeuroMCP:
             val = re.sub(r"\s+", " ", m_colon.group(2).strip().lower())
             return f"kv:{subj}", val
 
+        # Pattern 1b: deployment location, so a verb change still supersedes:
+        # "App deployed to AWS" -> "App migrated to GCP" (same slot). Without
+        # this, short subjects share too few tokens for the NMPH scan
+        # (only "app") and both facts stay active.
+        m_deploy = re.match(
+            r"^(.+?)\s+(?:(?:now|currently|actually)\s+)?(?:is\s+|was\s+)?"
+            r"(?:deployed|hosted|migrated|relocated)\s+(?:to|on|in)\s+"
+            r"(?:(?:now|currently|actually)\s+)?(.+)$",
+            clean,
+            flags=re.IGNORECASE,
+        )
+        if m_deploy:
+            subj = re.sub(r"\s+", " ", m_deploy.group(1).strip().lower())
+            subj = re.sub(r"'s$", "", subj)
+            val = re.sub(r"\s+", " ", m_deploy.group(2).strip().lower())
+            if len(subj) >= 1 and len(val) >= 1:
+                return f"deployment:{subj}", val
+
         # Pattern 2: "<subject> [now|currently] <relation> [now|currently] <value>"
         m = re.match(
             r"^(.+?)\s+(?:(?:now|currently|actually)\s+)?(is|are|was|were|live in|lives in|moved to|switched to|changed to|work at|works at)\s+(?:(?:now|currently|actually)\s+)?(.+)$",
