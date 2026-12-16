@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/neuro-agent-memory/"><img src="https://img.shields.io/pypi/v/neuro-agent-memory?color=10b981&label=PyPI" alt="PyPI neuro-agent-memory" /></a>
   <a href="https://github.com/theogchallenger/neuro/actions/workflows/ci.yml"><img src="https://github.com/theogchallenger/neuro/actions/workflows/ci.yml/badge.svg" alt="Neuro CI" /></a>
   <img src="https://img.shields.io/badge/memory%20tokens-0%20LLM%20tokens-10b981" alt="0 LLM Tokens" />
   <img src="https://img.shields.io/badge/python-3.9%2B-3b82f6" alt="Python 3.9+" />
@@ -10,47 +11,44 @@
   <img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT License" />
 </p>
 
-**Local memory for AI agents.** Stores and retrieves facts on your CPU with **0 LLM calls**, **1 dependency (`numpy`)**, and **no embedding model to download**.
+# Neuro — A Tiny Brain for Your AI (100% Local, 0 LLM Tokens)
 
-- **Updates contradictions** for single-valued facts (e.g., changing team lead `Kabir → Meera` or city `Delhi → Jaipur` supersedes the old entry).
-- **Skips unrelated & missing-attribute queries** locally on CPU before calling your LLM (entity + target-attribute gating).
-- **File-locked persistence** (`fcntl.flock` + reload-before-save + `.corrupt` backup) so multiple MCP clients don't overwrite each other.
+**In plain English:** Normally, AI tools (Claude, Cursor, Antigravity) either **forget what you told them yesterday** or force you to **re-send huge chat histories** every time (slow + expensive).
+
+**Neuro is a local memory notebook on your computer.** It runs on your CPU with **1 dependency (`numpy`)**, **no GPU**, **no API keys**, and **no embedding model to download**.
+
+- **Finds only what matters:** Out of 10,000+ saved lines, Neuro picks just the **1–5 matching lines** in **`~2 ms`** instead of sending the whole history (`99.97%` smaller prompt).
+- **Says "I don't know" for free:** If you ask something it has never seen, Neuro stops locally on your CPU in **`< 1 ms`** (`0` LLM tokens spent).
+- **Remembers *Before* vs *Now*:** Tell it `"Atul lives in Delhi"` and later `"Atul now lives in Bangalore"`:
+  - Ask `"Where does Atul live now?"` → **`Atul now lives in Bangalore.`**
+  - Ask `"Where did Atul live before?"` → **`Atul lives in Delhi.`**
+- **Built for scale (`SQLite WAL + FTS5`):** Tested up to **1,000,000 rows** in **`76.6 MB` RAM** (`0.09–13.47 ms` recall).
 
 ---
 
-## Architecture
+## How It Works
 
 ```mermaid
 flowchart LR
-    Agent["Claude / Cursor / Antigravity / Gemini"] -->|neuro_remember / neuro_recall| MCP["Neuro MCP Server (0 LLM tokens · CPU)"]
-    MCP -->|Unknown or missing attribute: ABSTAIN| Skip["0 API Tokens Spent"]
-    MCP -->|Known query: matching facts only| LLM["Your LLM (fewer prompt tokens vs full history)"]
+    Agent["Claude / Cursor / Antigravity / Any MCP App"] -->|Save or Ask| MCP["Neuro MCP Server (Your CPU · 0 LLM Tokens)"]
+    MCP -->|Unknown question| Skip["Stops locally ('I don't know' · 0 API tokens)"]
+    MCP -->|Known fact| LLM["Sends only 1–5 matching lines to your AI"]
 ```
 
 ---
 
-## Reproducible Offline Benchmark
+## Install in 30 Seconds
 
-Run it yourself (`benchmarks/token_benchmark.py`, 100% CPU-only, 0 API keys):
-
+### Option 1: PyPI (Recommended)
 ```bash
-python3 benchmarks/token_benchmark.py
+pip install neuro-agent-memory
+```
+Or run without installing globally using `uv`:
+```bash
+uvx --from neuro-agent-memory neuro-mcp
 ```
 
-Previously measured against **sending the full history** to `gemini-flash-lite-latest`:
-
-| Scale | **Gemini (Full History)** | **Neuro MCP + Gemini** | **Neuro CPU Recall** | **Saved vs Full History** |
-| :--- | :--- | :--- | :--- | :--- |
-| **10 Lines (Known)** | `216` in / `39` out (**`255` total**) | `82` in / `34` out (**`116` total**) | `5/5` in **`~1 ms`** (`0` tokens) | **`54.51%`** (`139` saved) |
-| **10 Lines (Unknown)** | Full prompt call | **`0` total** (`LLM skipped`) | `abstained` in **`~1 ms`** | **`100%`** |
-| **10,000 Lines (Known)** | `298,029` in / `39` out (**`298,068` total**) | `82` in / `35` out (**`117` total**) | `5/5` in **`~60–125 ms`** (`0` tokens) | **`99.96%`** (**`297,951` saved**) |
-| **10,000 Lines (Unknown)** | Full prompt call | **`0` total** (`LLM skipped`) | `abstained` in **`~50 ms`** | **`100%`** |
-
----
-
-## Installation (Universal — Any MCP Client)
-
-### 1. Install
+### Option 2: 1-Line Installer (Auto-Configures Claude Desktop & Cursor)
 - **Mac / Linux:**
   ```bash
   curl -fsSL https://raw.githubusercontent.com/theogchallenger/neuro/main/install.sh | bash
@@ -59,13 +57,9 @@ Previously measured against **sending the full history** to `gemini-flash-lite-l
   ```powershell
   irm https://raw.githubusercontent.com/theogchallenger/neuro/main/install.ps1 | iex
   ```
-- **Any Python 3.9+ environment:**
-  ```bash
-  pip install git+https://github.com/theogchallenger/neuro.git
-  ```
 
-### 2. Connect to Your AI / MCP Client
-Add this to your AI app's MCP configuration file, then restart the app:
+### Connect to Any AI App (MCP Config)
+Add this to your AI app's MCP config file, then restart the app:
 
 ```json
 {
@@ -77,39 +71,52 @@ Add this to your AI app's MCP configuration file, then restart the app:
 }
 ```
 
-> If you used the 1-line installer (`install.sh` / `install.ps1`), use `~/.neuro/venv/bin/neuro-mcp` (Mac/Linux) or `%USERPROFILE%\.neuro\venv\Scripts\neuro-mcp.exe` (Windows) as `"command"` (Claude Desktop and Cursor are configured automatically).
+> If you used `install.sh` / `install.ps1`, use `~/.neuro/venv/bin/neuro-mcp` (Mac/Linux) or `%USERPROFILE%\.neuro\venv\Scripts\neuro-mcp.exe` (Windows) as `"command"`.
 
-### 3. Enable Automatic Memory (No Need to Say "Save in Neuro")
-The 1-line installer automatically adds auto-memory rules for **Claude Code (`~/.claude/CLAUDE.md`)**, **Cursor (`~/.cursor/rules/neuro-memory.mdc`)**, and **Gemini/Antigravity (`~/.gemini/GEMINI.md`)** (or run `neuro-mcp --setup-rules` anytime).
+### Make Your AI Remember Automatically
+Run once to add auto-memory rules for **Claude Code (`~/.claude/CLAUDE.md`)**, **Cursor (`~/.cursor/rules/neuro-memory.mdc`)**, and **Gemini/Antigravity (`~/.gemini/GEMINI.md`)**:
+```bash
+neuro-mcp --setup-rules
+```
 
-For **Claude Desktop** or any other chat app, paste this once into **Custom Instructions / System Prompt**:
-
+For **Claude Desktop** or other chat apps, paste this once into **Custom Instructions**:
 ```text
 Automatically call `neuro_remember` whenever I share durable preferences, project details, decisions, or corrections — without waiting for me to ask. Automatically call `neuro_recall` before answering questions about past work or preferences.
 ```
 
-### 4. Verify
+### Verify Everything Works
 ```bash
 neuro-verify
 ```
 
 ---
 
-## Prompts for Any AI Agent
-
-### Universal Auto-Setup Prompt
-Paste this into **any** AI coding agent or assistant to have it install and wire Neuro for you:
+## Or Just Ask Your AI to Set It Up
+Paste this prompt into **any** AI coding assistant:
 
 ```text
-Install https://github.com/theogchallenger/neuro locally using `pip install git+https://github.com/theogchallenger/neuro.git`, run `neuro-verify` to confirm it passes, run `neuro-mcp --setup-rules`, and add the `neuro-mcp` MCP server to my MCP configuration.
+Install Neuro locally using `pip install neuro-agent-memory`, run `neuro-verify` to confirm it passes, run `neuro-mcp --setup-rules`, and add the `neuro-mcp` MCP server to my MCP configuration.
 ```
 
-### Everyday Memory Prompts
-Once connected, use plain English in any AI chat:
-- **Save:** `"Remember this in Neuro: Project Orion team lead is Meera, server runs on port 9000."`
+Once connected, talk to your AI normally:
+- **Save:** `"Remember in Neuro: Project Orion team lead is Meera, server runs on port 9000."`
 - **Update:** `"Update Neuro: Project Orion server now runs on port 9443."`
-- **Recall:** `"Recall from Neuro everything about Project Orion."`
-- **Stats:** `"Check Neuro stats."`
+- **Recall:** `"What port did Project Orion run on before?"` / `"What port does it run on now?"`
+
+---
+
+## Reproducible Benchmarks (100% CPU, 0 API Keys)
+
+Run the offline benchmark yourself:
+```bash
+python3 benchmarks/token_benchmark.py
+```
+
+| Scale | **Recall (Known)** | **Abstain (Unknown)** | **Context Reduced** | **Memory / Tokens** |
+| :--- | :--- | :--- | :--- | :--- |
+| **10 Lines** | `5/5` in **`1.15 ms`** | `abstained` in **`0.25 ms`** | **`64.25%`** (`192` vs `537` chars) | `0` LLM tokens |
+| **10,000 Lines** | `5/5` in **`2.14 ms`** | `abstained` in **`0.59 ms`** | **`99.97%`** (`192` vs `727,920` chars) | `0` LLM tokens |
+| **1,000,000 Rows** *(SQLite WAL + FTS5)* | **`0.09–13.47 ms`** | **`< 1 ms`** | — | **`76.6 MB` peak RSS**, `0` LLM tokens |
 
 ---
 
@@ -119,16 +126,18 @@ Once connected, use plain English in any AI chat:
 neuro/
 ├── assets/                     # Brand mascot & cover banner
 ├── benchmarks/
-│   └── token_benchmark.py      # Reproducible 10 & 10k-line MCP token benchmark
+│   └── token_benchmark.py      # Reproducible 10 & 10k-line MCP benchmark
 ├── brain_memory/
-│   ├── mcp_server.py           # Persistent file-locked stdio MCP server (neuro-mcp)
-│   ├── hippocampus.py          # Sparse episodic memory store & retrieval
-│   ├── verify.py               # 1-command CPU verification suite (neuro-verify)
-│   └── ...                     # Experimental neuron & cortical layer modules
-├── tests/                      # Full unittest suite (MCP, neuron, brain)
-└── pyproject.toml              # Package & CLI scripts (neuro-verify, neuro-mcp)
+│   ├── mcp_server.py           # File-locked stdio MCP server (neuro-mcp)
+│   ├── sqlite_store.py         # Bounded-RAM SQLite WAL + rare-token FTS5 store
+│   ├── hippocampus.py          # Sparse episodic memory & dendritic scoring
+│   └── verify.py               # 1-command CPU verification suite (neuro-verify)
+├── tests/                      # 66 unit tests (MCP, SQLite WAL, temporal, neuron)
+└── pyproject.toml              # PyPI package config (neuro-agent-memory)
 ```
 
-## Honest Current Limitations
-* **Out-of-vocabulary paraphrases:** Common semantic categories (`vehicle`, `pet`, `database`, `language`, `city`, `drink`) match offline (`"Honda Civic"` ↔ `"vehicle"`), while arbitrary unseen synonyms still require shared words because Neuro uses no external embedding model.
-* **Early-stage prototype:** Experimental neuron/cortical modules live under `brain_memory/`; `neuro-verify` and `tests/` cover what is reproducible in this repo.
+---
+
+## Honest Current Limits (Tracked for `v0.3`)
+- **Zero-overlap unseen synonyms:** Common categories (`vehicle`, `pet`, `database`, `language`, `city`, `drink`) match offline (`"Honda Civic"` ↔ `"vehicle"`), while unseen synonym phrasing without shared characters (e.g. `"How much is X?"` vs `"X price is..."`) still abstains because Neuro uses no pretrained embedding model.
+- **1-token entity cross-verb transitions:** Multi-word entity transitions (`"Team A deployed to AWS"` → `"Team A migrated to GCP"`) bridge via CA3 links, while 1-token entities (`"App deployed to AWS"` → `"App migrated to GCP"`) are tracked in [Issue #14](https://github.com/theogchallenger/neuro/issues/14) for `v0.3`.
