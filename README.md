@@ -107,16 +107,35 @@ Once connected, talk to your AI normally:
 
 ## Reproducible Benchmarks (100% CPU, 0 API Keys)
 
-Run the offline benchmark yourself:
+Run the offline benchmarks yourself:
 ```bash
-python3 benchmarks/token_benchmark.py
+python3 benchmarks/token_benchmark.py         # Token & context reduction (10 & 10k lines)
+python3 benchmarks/ablation_benchmark.py      # 30-case BM25 vs Neuro ablation (10k distractors)
+python3 benchmarks/prompt_cache_benchmark.py  # 10-turn KV-cache prefix reuse simulation
 ```
+
+### 1. Scale & Context Reduction (`token_benchmark.py`)
 
 | Scale | **Recall (Known)** | **Abstain (Unknown)** | **Context Reduced** | **Memory / Tokens** |
 | :--- | :--- | :--- | :--- | :--- |
-| **10 Lines** | `5/5` in **`1.15 ms`** | `abstained` in **`0.25 ms`** | **`64.25%`** (`192` vs `537` chars) | `0` LLM tokens |
-| **10,000 Lines** | `5/5` in **`2.14 ms`** | `abstained` in **`0.59 ms`** | **`99.97%`** (`192` vs `727,920` chars) | `0` LLM tokens |
+| **10 Lines** | `5/5` in **`1.87 ms`** | `abstained` in **`1.19 ms`** | **`64.25%`** (`192` vs `537` chars) | `0` LLM tokens |
+| **10,000 Lines** | `5/5` in **`3.18 ms`** | `abstained` in **`2.43 ms`** | **`99.97%`** (`192` vs `727,920` chars) | `0` LLM tokens |
 | **1,000,000 Rows** *(SQLite WAL + FTS5)* | **`0.09–13.47 ms`** | **`< 1 ms`** | — | **`76.6 MB` peak RSS**, `0` LLM tokens |
+
+### 2. BM25 vs Neuro Ablation (`ablation_benchmark.py`, 30 Hard Cases + 10k Distractors)
+
+| Metric | **Plain SQLite BM25 (top-5)** | **Neuro (`v0.3.0`)** |
+| :--- | :--- | :--- |
+| **Overall Accuracy (30 cases)** | `13/30` (`43.3%`) | **`27/30` (`90.0%`)** |
+| **Contradictions & Temporal (`Before`/`Now`)** | `0/10` | **`10/10` (`100%`)** |
+| **2-Hop Multi-Hop** | — | **`4/4` (`100%`)** |
+| **Unknown Wrong-Recall (Hallucinations)** | `7/8` (`87.5%`) | **`0/8` (`0.0%`)** |
+| **False-Abstain Rate (Valid Paraphrases)** | — | **`3/22` (`13.6%`)** |
+| **Avg Recall Latency (`0` LLM tokens)** | `0.13 ms` | **`3.00 ms`** |
+
+### 3. Multi-Turn Prompt-Cache Reuse (`prompt_cache_benchmark.py`)
+- **System-prompt injection** (mutates prefix on updates): `29.8%` prefix cache hit rate.
+- **Neuro MCP tool-response** (appended after static prefix): **`89.7%` prefix cache hit rate** (**3x higher** KV-cache reuse).
 
 ---
 
@@ -126,18 +145,21 @@ python3 benchmarks/token_benchmark.py
 neuro/
 ├── assets/                     # Brand mascot & cover banner
 ├── benchmarks/
-│   └── token_benchmark.py      # Reproducible 10 & 10k-line MCP benchmark
+│   ├── token_benchmark.py      # Reproducible 10 & 10k-line MCP benchmark
+│   ├── ablation_benchmark.py   # 30-case BM25 vs Neuro ablation (10k distractors)
+│   └── prompt_cache_benchmark.py # 10-turn prefix KV-cache hit-rate simulation
 ├── brain_memory/
 │   ├── mcp_server.py           # File-locked stdio MCP server (neuro-mcp)
 │   ├── sqlite_store.py         # Bounded-RAM SQLite WAL + rare-token FTS5 store
+│   ├── neocortex.py            # 1.5 MB quantized int8 pure-NumPy semantic bridge
 │   ├── hippocampus.py          # Sparse episodic memory & dendritic scoring
 │   └── verify.py               # 1-command CPU verification suite (neuro-verify)
-├── tests/                      # 66 unit tests (MCP, SQLite WAL, temporal, neuron)
+├── tests/                      # 67 unit tests (MCP, SQLite WAL, temporal, neuron)
 └── pyproject.toml              # PyPI package config (neuro-agent-memory)
 ```
 
 ---
 
-## Honest Current Limits (Tracked for `v0.3`)
-- **Zero-overlap unseen synonyms:** Common categories (`vehicle`, `pet`, `database`, `language`, `city`, `drink`) match offline (`"Honda Civic"` ↔ `"vehicle"`), while unseen synonym phrasing without shared characters (e.g. `"How much is X?"` vs `"X price is..."`) still abstains because Neuro uses no pretrained embedding model.
-- **1-token entity cross-verb transitions:** Multi-word entity transitions (`"Team A deployed to AWS"` → `"Team A migrated to GCP"`) bridge via CA3 links, while 1-token entities (`"App deployed to AWS"` → `"App migrated to GCP"`) are tracked in [Issue #14](https://github.com/theogchallenger/neuro/issues/14) for `v0.3`.
+## Honest Current Limits
+- **Unseen OOV / distant paraphrases:** In our 30-case brutal ablation, `3/22` (`13.6%`) valid paraphrases abstained when key terms were absent from the `1.5 MB` 22k-word Neocortex table (e.g. `snapshot`, `shipping` vs `launch`).
+- **Privacy-safe continual self-learning:** Deferred to a future release (tracked in [Issue #12](https://github.com/theogchallenger/neuro/issues/12)).
