@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/memory%20tokens-0%20LLM%20tokens-10b981" alt="0 LLM Tokens" />
   <img src="https://img.shields.io/badge/python-3.9%2B-3b82f6" alt="Python 3.9+" />
   <img src="https://img.shields.io/badge/hardware-CPU%20only-8b5cf6" alt="CPU Only" />
-  <img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT License" />
+  <img src="https://img.shields.io/badge/license-Apache%202.0-64748b" alt="Apache 2.0 License" />
 </p>
 
 # Neuro — A Tiny Brain for Your AI (100% Local, 0 LLM Tokens)

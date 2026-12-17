@@ -7,14 +7,14 @@ name = "neuro-agent-memory"
 version = "0.3.0"
 description = "Zero-LLM local biophysical memory MCP server for AI agents (CPU-only, crore-scale SQLite WAL + FTS5)."
 readme = "README.md"
-license = {text = "MIT"}
+license = {text = "Apache-2.0"}
 requires-python = ">=3.9"
 authors = [{name = "Neuro"}]
 keywords = ["mcp", "memory", "ai-agents", "biophysical", "neuron", "local-first", "sqlite"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: Apache Software License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",

@@ -1,0 +1,9 @@
+Neuro
+Copyright 2026 Neuro
+
+This product includes software developed by Neuro (https://github.com/theogchallenger/neuro).
+
+Third-Party Notices:
+- brain_memory/neocortex_64d.npz includes quantized static token embeddings derived from
+  minishlab/potion-base-2M (https://huggingface.co/minishlab/potion-base-2M),
+  licensed under the MIT License.
