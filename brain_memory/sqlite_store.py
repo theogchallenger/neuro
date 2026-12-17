@@ -428,6 +428,30 @@ class SQLiteNeuroStore:
             cur_id = int(next_id)
         return None
 
+    def walk_historical_chain(self, start_id: int) -> List[Dict[str, Any]]:
+        """Follows superseded_by_id links forward through historical (superseded=1) states."""
+        con = self._ensure_open()
+        out: List[Dict[str, Any]] = []
+        cur_id: Optional[int] = start_id
+        seen: set[int] = {start_id}
+        for _ in range(12):
+            row = con.execute("SELECT superseded_by_id FROM episodes WHERE id = ?", (cur_id,)).fetchone()
+            if not row or row[0] is None:
+                break
+            nxt = int(row[0])
+            if nxt in seen:
+                break
+            seen.add(nxt)
+            nrow = con.execute(
+                "SELECT id, turn_idx, text, superseded FROM episodes WHERE id = ?",
+                (nxt,),
+            ).fetchone()
+            if not nrow or not nrow[3]:
+                break
+            out.append({"neuron_id": int(nrow[0]), "turn_idx": int(nrow[1]), "text": str(nrow[2])})
+            cur_id = nxt
+        return out
+
     def get_active_by_slot(self, slot_key: str) -> List[Dict[str, Any]]:
         con = self._ensure_open()
         rows = con.execute(
@@ -537,6 +561,30 @@ class SQLiteNeuroStore:
             """,
             (rarest_expr, superseded_flag, candidate_limit),
         ).fetchall()
+
+    def select_fts_rows_for_tokens(
+        self,
+        tokens: List[str],
+        limit: int = 150,
+        superseded_flag: int = 0,
+    ) -> List[Tuple[int, int, str]]:
+        """Direct FTS5 lookup for pre-expanded Neocortex neighbor tokens."""
+        if not tokens:
+            return []
+        con = self._ensure_open()
+        q_expr = " OR ".join(f'"{t}"' for t in tokens[:48])
+        rows = con.execute(
+            """
+            SELECT e.id, e.turn_idx, e.text
+            FROM episodes_fts f
+            JOIN episodes e ON e.id = f.rowid
+            WHERE episodes_fts MATCH ? AND e.superseded = ?
+            ORDER BY bm25(episodes_fts)
+            LIMIT ?
+            """,
+            (q_expr, superseded_flag, limit),
+        ).fetchall()
+        return [(int(r[0]), int(r[1]), str(r[2])) for r in rows]
 
     def recall_candidates(
         self,
