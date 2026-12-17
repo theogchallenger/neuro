@@ -419,6 +419,62 @@ class TestNeuroMCPServer(unittest.TestCase):
             self.assertIn("9443", port_now["answer"])
             self.assertNotIn("8080", port_now["answer"])
 
+    def test_v03_issue14_one_token_transition_and_neocortex_synonyms(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = Path(tmpdir) / "v03.db"
+            mcp = PersistentNeuroMCP(store_path=store)
+
+            # Issue #14 exact repro + 3-step chain + unseen verb pair
+            mcp.remember("App deployed to AWS")
+            upd = mcp.remember("App migrated to GCP")
+            self.assertEqual(upd["superseded_count"], 1)
+
+            mcp.remember("Portal deployed to AWS.")
+            mcp.remember("Portal migrated to GCP.")
+            mcp.remember("Portal relocated to Azure.")
+
+            mcp.remember("Worker runs on Heroku")
+            mcp.remember("Worker upgraded to Kubernetes")
+
+            mcp.remember("Nexus uses Python.")
+            mcp.remember("Nexus runs on Linux.")
+            mcp.remember("Nexus switched to Ruby.")
+
+            # Problem 11: zero-overlap synonym phrasing ("much" <-> "price")
+            mcp.remember("Aunova WhatsApp CRM price is AED 299.")
+
+            mcp2 = PersistentNeuroMCP(store_path=store)
+
+            app_now = mcp2.recall("Where is app deployed now?")
+            self.assertIn("GCP", app_now["answer"])
+            self.assertNotIn("AWS", app_now["answer"])
+
+            app_before = mcp2.recall("Where was app deployed before?")
+            self.assertIn("AWS", app_before["answer"])
+            self.assertNotIn("GCP", app_before["answer"])
+
+            portal_prev = mcp2.recall("Where was Portal deployed before?")
+            self.assertIn("AWS", portal_prev["answer"])
+            self.assertIn("GCP", portal_prev["answer"])
+            self.assertNotIn("Azure", portal_prev["answer"])
+
+            worker_now = mcp2.recall("Where does Worker run now?")
+            self.assertIn("Kubernetes", worker_now["answer"])
+
+            nexus_use = mcp2.recall("What does Nexus use now?")
+            self.assertIn("Ruby", nexus_use["answer"])
+            self.assertNotIn("Python", nexus_use["answer"])
+
+            nexus_run = mcp2.recall("Where does Nexus run now?")
+            self.assertIn("Linux", nexus_run["answer"])
+            self.assertNotIn("Ruby", nexus_run["answer"])
+
+            crm_price = mcp2.recall("How much is the WhatsApp CRM?")
+            self.assertIn("AED 299", crm_price["answer"])
+
+            crm_pw = mcp2.recall("What is the WhatsApp CRM password?")
+            self.assertTrue(crm_pw["abstained"])
+
 
 if __name__ == "__main__":
     unittest.main()

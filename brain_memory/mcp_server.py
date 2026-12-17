@@ -21,6 +21,7 @@ try:
 except ImportError:  # Windows fallback
     fcntl = None  # type: ignore[assignment]
 
+from .neocortex import NeocortexSemanticBridge
 from .sqlite_store import SQLiteNeuroStore
 
 _NEG_RE = re.compile(
@@ -35,6 +36,7 @@ _CHANGE_CUE_RE = re.compile(
     r"\b(?:now|currently|anymore|switched|changed|migrated|moved|updated|increased|decreased|replaced|took\s+over|instead\s+of|no\s+longer|re-enabled|disabled|relocated)\b",
     re.IGNORECASE,
 )
+_TRANSITION_STOP = frozenset({"to", "on", "in", "at", "into", "from", "with", "by", "of", "for", "the", "a", "an"})
 _EXPLICIT_PAST_STATE_RE = re.compile(
     r"\b(?:before|previously|earlier|formerly|originally|used\s+to|had\s+been)\b",
     re.IGNORECASE,
@@ -67,8 +69,8 @@ _NON_ENTITY_CAPS = {
 _BRANCH_IGNORE_WORDS = frozenset({
     "what", "where", "when", "who", "whom", "whose", "which", "how", "why",
     "does", "did", "was", "were", "is", "are", "the", "for", "and", "now",
-    "before", "previously", "earlier", "formerly", "originally", "used", "use",
-    "runs", "run", "tell", "about", "summarize", "summary", "overview",
+    "before", "previously", "earlier", "formerly", "originally",
+    "tell", "about", "summarize", "summary", "overview",
 })
 _SEMANTIC_CONCEPTS: Dict[str, set[str]] = {
     "__sem_vehicle": {
@@ -112,6 +114,7 @@ class PersistentNeuroMCP:
         self.store_path = store_path
         self.abstain_mv = abstain_mv
         self.store = SQLiteNeuroStore(store_path=self.store_path)
+        self.neocortex = NeocortexSemanticBridge()
         self.last_corrupt_backup: Optional[str] = None
         with self._file_lock():
             self._sync_from_disk_unlocked()
@@ -194,9 +197,12 @@ class PersistentNeuroMCP:
     @staticmethod
     def _semantic_tags(text: str) -> set[str]:
         tags: set[str] = set()
-        for w in re.findall(r"[a-z0-9]{2,}", (text or "").lower()):
+        words = set(re.findall(r"[a-z0-9]{2,}", (text or "").lower()))
+        for w in words:
             if w in _WORD_TO_SEM:
                 tags.update(_WORD_TO_SEM[w])
+        if "__sem_pet" in tags and "cat" in words and not (words & {"pet", "pets", "animal", "animals"}):
+            tags.discard("__sem_pet")
         return tags
 
     @staticmethod
@@ -322,9 +328,11 @@ class PersistentNeuroMCP:
 
                 # Pre-absorb NMPH + Polarity + DG Entity Guard check via bounded FTS5 candidate lookup
                 nmph_supersede: List[Tuple[int, str]] = []
+                one_tok_cands: List[Tuple[float, int, int, str]] = []
+                has_transition = self.neocortex.max_change_drive(re.findall(r"[a-z]{3,}", clause.lower())) >= 0.40
                 need_nmph_scan = (
                     not is_bulk
-                    and (is_neg or has_change_cue or (not is_neg and self.store.has_active_negations()))
+                    and (is_neg or has_change_cue or has_transition or (not is_neg and self.store.has_active_negations()))
                 )
                 if not superseded and not from_disk and total_before > 0 and need_nmph_scan:
                     hits = self.store.recall_candidates(clause, top_k=15, candidate_limit=64)
@@ -357,6 +365,29 @@ class PersistentNeuroMCP:
                             union_sz = len(new_toks | old_toks)
                             if union_sz and (len(new_toks & old_toks) / union_sz) >= 0.60:
                                 nmph_supersede.append((old_id, old_text))
+                        elif (
+                            has_transition
+                            and old_seq
+                            and new_seq
+                            and old_seq[0] == new_seq[0]
+                            and not dg_diff_ent
+                            and len(old_seq) <= 4
+                            and len(new_seq) <= 4
+                            and new_only
+                        ):
+                            old_pred = [w for w in re.findall(r"[a-z0-9]{2,}", old_text.lower()) if w != old_seq[0] and w not in _TRANSITION_STOP]
+                            new_pred = [w for w in re.findall(r"[a-z0-9]{2,}", clause.lower()) if w != new_seq[0] and w not in _TRANSITION_STOP]
+                            sim = self.neocortex.sentence_sim(old_pred, new_pred)
+                            one_tok_cands.append((sim, len(shared), old_id, old_text))
+
+                if not nmph_supersede and len(one_tok_cands) == 1:
+                    nmph_supersede.append((one_tok_cands[0][2], one_tok_cands[0][3]))
+                elif not nmph_supersede and len(one_tok_cands) > 1:
+                    one_tok_cands.sort(reverse=True)
+                    if one_tok_cands[0][1] >= 2:
+                        nmph_supersede.extend((oid, otxt) for _, sh, oid, otxt in one_tok_cands if sh >= 2)
+                    elif (one_tok_cands[0][0] - one_tok_cands[1][0]) >= 0.08:
+                        nmph_supersede.append((one_tok_cands[0][2], one_tok_cands[0][3]))
 
                 ep_idx = self.store.insert_episode(
                     text=clause,
@@ -462,10 +493,14 @@ class PersistentNeuroMCP:
         if best_mv < min_mv:
             return []
 
-        q_words = [
+        q_words_all = [
             w for w in re.findall(r"[a-z0-9]{3,}", query.lower())
             if w not in _BRANCH_IGNORE_WORDS and w not in entities
         ]
+        # Drop generic light verbs ("use", "run") only when more specific non-entity concepts exist
+        # (e.g. "What port did X use?" -> ["port"]), keeping them when sole predicate ("What does Nexus use?").
+        q_words_specific = [w for w in q_words_all if w not in {"use", "used", "run", "runs"}]
+        q_words = q_words_specific if q_words_specific else q_words_all
         branch_vecs: List[Dict[int, float]] = []
         if not is_broad:
             for w in q_words:
@@ -474,57 +509,76 @@ class PersistentNeuroMCP:
                     wn = math.sqrt(sum(v * v for _, v in wnz)) or 1.0
                     branch_vecs.append({i: v / wn for i, v in wnz})
 
-        pv_ratio = 0.45 if is_broad else 0.72
+        pv_ratio = 0.45 if is_broad else 0.78
         pv_floor = max(1.2, best_mv * 0.45) if is_broad else max(min_mv, best_mv * pv_ratio)
 
-        kept: List[Dict[str, Any]] = []
-        seen_texts: set[str] = set()
-        for h in raw_hits:
-            mv = float(h["score_mv"])
-            txt = str(h["text"]).strip()
-            txt_low = txt.lower()
+        # Two-pass neural filtering:
+        # Pass 1: Hippocampal byte-delay coincidence (>=0.50) + DG Entity Gate.
+        # Pass 2 (only if Pass 1 yields 0 hits on a non-broad query): Neocortex 64D semantic bridge (>=0.38),
+        # so zero-overlap synonyms ("much"<->"price") work without loosening exact hits ("live" vs "works").
+        def _collect(allow_neocortex: bool) -> List[Dict[str, Any]]:
+            out: List[Dict[str, Any]] = []
+            seen_t: set[str] = set()
+            for h in raw_hits:
+                mv = float(h["score_mv"])
+                txt = str(h["text"]).strip()
+                txt_low = txt.lower()
 
-            # DG Entity Gate: every named entity in query must exist in candidate
-            if entities and not all(re.search(rf"\b{re.escape(ent)}\b", txt_low) for ent in entities):
-                continue
-
-            txt_sem_tags = self._semantic_tags(txt_low) if q_sem_tags else set()
-            sem_match = bool(q_sem_tags & txt_sem_tags)
-
-            # Per-Branch Dendritic Coincidence (rule-free byte-delay morphology, >=0.50)
-            if branch_vecs and not sem_match:
-                cand_tok_maps: List[Dict[int, float]] = []
-                for cw in re.findall(r"[a-z0-9]{2,}", txt_low):
-                    cnz = self.store.receptor.encode_sparse(cw)
-                    if cnz:
-                        cn = math.sqrt(sum(v * v for _, v in cnz)) or 1.0
-                        cand_tok_maps.append({i: v / cn for i, v in cnz})
-                branch_scores = [
-                    max(
-                        (sum(bmap.get(i, 0.0) * cv for i, cv in cmap.items()) for cmap in cand_tok_maps),
-                        default=0.0,
-                    )
-                    for bmap in branch_vecs
-                ]
-                # Require the focus (final) concept branch to fire >=0.50 (blocks missing target attributes
-                # like "password" or "budget"), and at least half of non-entity branches to fire.
-                focus_ok = branch_scores[-1] >= 0.50
-                hits_ok = sum(1 for s in branch_scores if s >= 0.50) >= max(1, (len(branch_scores) + 1) // 2)
-                if not (focus_ok and hits_ok):
+                if entities and not all(re.search(rf"\b{re.escape(ent)}\b", txt_low) for ent in entities):
                     continue
 
-            if mv < pv_floor and not (sem_match and mv >= min_mv):
-                continue
-            if txt in seen_texts:
-                continue
-            seen_texts.add(txt)
-            kept.append({
-                "neuron_id": int(h["ep_idx"]),
-                "turn_idx": int(h.get("turn_idx", h["ep_idx"])),
-                "score_mv": mv,
-                "text": txt,
-            })
-        return kept[:top_k]
+                txt_sem_tags = self._semantic_tags(txt_low) if q_sem_tags else set()
+                sem_match = bool(q_sem_tags & txt_sem_tags)
+
+                if branch_vecs and not sem_match:
+                    cand_words = re.findall(r"[a-z0-9]{2,}", txt_low)
+                    cand_tok_maps: List[Dict[int, float]] = []
+                    for cw in cand_words:
+                        cnz = self.store.receptor.encode_sparse(cw)
+                        if cnz:
+                            cn = math.sqrt(sum(v * v for _, v in cnz)) or 1.0
+                            cand_tok_maps.append({i: v / cn for i, v in cnz})
+                    branch_ok_flags: List[bool] = []
+                    for qw, bmap in zip(q_words, branch_vecs):
+                        byte_sim = max(
+                            (sum(bmap.get(i, 0.0) * cv for i, cv in cmap.items()) for cmap in cand_tok_maps),
+                            default=0.0,
+                        )
+                        if byte_sim >= 0.50:
+                            branch_ok_flags.append(True)
+                        elif allow_neocortex:
+                            neo_sim = self.neocortex.max_word_sim(qw, cand_words)
+                            branch_ok_flags.append(neo_sim >= 0.38)
+                        else:
+                            branch_ok_flags.append(False)
+                    focus_ok = branch_ok_flags[-1] if branch_ok_flags else True
+                    hits_ok = sum(1 for ok in branch_ok_flags if ok) >= max(1, (len(branch_ok_flags) + 1) // 2)
+                    if not (focus_ok and hits_ok):
+                        continue
+                    if len(q_words) == 2 and not is_broad:
+                        if not all(
+                            (any(w in cw or cw in w for cw in cand_words) or self.neocortex.max_word_sim(w, cand_words) >= 0.20)
+                            for w in q_words
+                        ):
+                            continue
+
+                if mv < pv_floor and not (sem_match and mv >= min_mv):
+                    continue
+                if txt in seen_t:
+                    continue
+                seen_t.add(txt)
+                out.append({
+                    "neuron_id": int(h["ep_idx"]),
+                    "turn_idx": int(h.get("turn_idx", h["ep_idx"])),
+                    "score_mv": mv,
+                    "text": txt,
+                })
+            return out[:top_k]
+
+        kept = _collect(allow_neocortex=False)
+        if not kept and branch_vecs:
+            kept = _collect(allow_neocortex=True)
+        return kept
 
     def recall(self, query: str, top_k: int = 12) -> Dict[str, Any]:
         t0 = time.perf_counter()
@@ -567,7 +621,23 @@ class PersistentNeuroMCP:
                 kept = self._filter_neural_hits(
                     query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
                 )
+                if kept:
+                    seen_k = {int(h["neuron_id"]) for h in kept}
+                    extra_chain: List[Dict[str, Any]] = []
+                    for h in kept:
+                        for node in self.store.walk_historical_chain(int(h["neuron_id"])):
+                            nid = int(node["neuron_id"])
+                            if nid not in seen_k:
+                                seen_k.add(nid)
+                                extra_chain.append({
+                                    "neuron_id": nid,
+                                    "turn_idx": int(node["turn_idx"]),
+                                    "score_mv": float(h["score_mv"]),
+                                    "text": str(node["text"]),
+                                })
+                    kept.extend(extra_chain)
                 kept.sort(key=lambda item: int(item["turn_idx"]))
+                kept = kept[:top_k]
                 answer_sep = " -> "
             else:
                 # Present / Active Mode
@@ -628,6 +698,84 @@ class PersistentNeuroMCP:
                             })
                     if bridged:
                         kept = bridged[:top_k]
+
+                # Round-Robin Neocortex FTS5 Expansion + Top-2 Alignment (zero-overlap paraphrases)
+                if not kept and not aux_past and not raw_hits:
+                    exp_q_words = [
+                        w for w in re.findall(r"[a-z0-9]{3,}", query.lower())
+                        if w not in _BRANCH_IGNORE_WORDS and w not in entities
+                    ]
+                    if exp_q_words:
+                        per_word_nbrs = [self.neocortex.expand_neighbors(w, top_k=15, min_sim=0.40) for w in exp_q_words]
+                        exp_toks: List[str] = list(entities) + list(exp_q_words)
+                        for idx in range(15):
+                            for nbrs in per_word_nbrs:
+                                if idx < len(nbrs):
+                                    exp_toks.append(nbrs[idx])
+                        seen_exp: set[str] = set()
+                        uniq_toks = [t for t in exp_toks if not (t in seen_exp or seen_exp.add(t))][:48]
+                        rows_exp = self.store.select_fts_rows_for_tokens(uniq_toks, limit=150, superseded_flag=0)
+                        scored_exp: List[Tuple[float, int, int, str]] = []
+                        for eid, tidx, txt_e in rows_exp:
+                            t_low = txt_e.lower()
+                            if entities and not all(re.search(rf"\b{re.escape(ent)}\b", t_low) for ent in entities):
+                                continue
+                            c_words = [
+                                w for w in re.findall(r"[a-z0-9]{2,}", t_low)
+                                if w not in {"the", "a", "an", "is", "are", "with", "at", "on", "in", "to"}
+                                and w not in entities
+                            ]
+                            if not c_words:
+                                continue
+                            aligned_raw = [
+                                max(
+                                    1.0 if (qw in cw or cw in qw) else self.neocortex.max_word_sim(qw, [cw])
+                                    for cw in c_words
+                                )
+                                for qw in exp_q_words
+                            ]
+                            if len(exp_q_words) == 2 and min(aligned_raw) < 0.20:
+                                continue
+                            aligned = sorted(aligned_raw, reverse=True)
+                            top_a = aligned[:min(2, len(aligned))]
+                            sim_a = sum(top_a) / len(top_a)
+                            if sim_a >= 0.45 and top_a[0] >= 0.45:
+                                scored_exp.append((sim_a * 10.0, eid, tidx, txt_e))
+                        scored_exp.sort(reverse=True)
+                        if scored_exp:
+                            best_e = scored_exp[0]
+                            kept = [{
+                                "neuron_id": best_e[1],
+                                "turn_idx": best_e[2],
+                                "score_mv": best_e[0],
+                                "text": best_e[3],
+                            }]
+
+                # CA3 2-Hop Spreading Activation: bridge from Hop 1's novel entities to Hop 2
+                if kept and len(kept) < top_k:
+                    q_low_words = set(re.findall(r"[a-z0-9]{3,}", query.lower()))
+                    hop1_ids = {int(h["neuron_id"]) for h in kept}
+                    bridge_ents = [
+                        m.group(1)
+                        for m in re.finditer(r"\b([A-Z][A-Za-z0-9_-]{2,})\b", str(kept[0]["text"]))
+                        if m.group(1).lower() not in q_low_words
+                    ]
+                    if bridge_ents:
+                        q_rem = [w for w in q_low_words if w not in _BRANCH_IGNORE_WORDS and w not in {"behind", "use"}]
+                        hop2_q = " ".join(bridge_ents + q_rem)
+                        hop2_raw = self.store.recall_candidates(hop2_q, top_k=10, candidate_limit=64, superseded_flag=0)
+                        b_low = {b.lower() for b in bridge_ents}
+                        for h2 in hop2_raw:
+                            if int(h2["ep_idx"]) not in hop1_ids and float(h2["score_mv"]) >= 2.0:
+                                txt2 = str(h2["text"]).strip()
+                                if any(re.search(rf"\b{re.escape(b)}\b", txt2.lower()) for b in b_low):
+                                    kept.append({
+                                        "neuron_id": int(h2["ep_idx"]),
+                                        "turn_idx": int(h2.get("turn_idx", h2["ep_idx"])),
+                                        "score_mv": float(h2["score_mv"]),
+                                        "text": txt2,
+                                    })
+                                    break
                 answer_sep = " "
 
         return {
@@ -834,7 +982,7 @@ def main() -> None:
                     "result": {
                         "protocolVersion": "2024-11-05",
                         "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "neuro-memory", "version": "0.1.0"},
+                        "serverInfo": {"name": "neuro-memory", "version": "0.3.0"},
                     },
                 })
             elif method == "ping":
