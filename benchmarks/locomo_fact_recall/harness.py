@@ -279,8 +279,8 @@ def summarize(rows, system: str, sample: str):
 
 
 # --------------------------------------------------------------------------- main
-def run(system: str, sample: str, quiet: bool = False):
-    facts_file = FACTS / f"{sample}.txt"
+def run(system: str, sample: str, quiet: bool = False, facts_dir=None):
+    facts_file = (Path(facts_dir) if facts_dir else FACTS) / f"{sample}.txt"
     if not facts_file.exists():
         raise SystemExit(f"{facts_file} missing")
     lines = [l.strip() for l in facts_file.read_text().splitlines() if l.strip()]
@@ -303,15 +303,17 @@ def main():
     ap.add_argument("--sample", help="e.g. conv-26")
     ap.add_argument("--all", action="store_true", help="every sample that has a facts file")
     ap.add_argument("--json-out", help="write {summary, rows} for each sample to this path")
+    ap.add_argument("--facts-dir", help="directory of <sample>.txt corpus files (default: facts/)")
     args = ap.parse_args()
 
-    samples = sorted(p.stem for p in FACTS.glob("*.txt")) if args.all else [args.sample]
+    corpus = Path(args.facts_dir) if args.facts_dir else FACTS
+    samples = sorted(p.stem for p in corpus.glob("*.txt")) if args.all else [args.sample]
     if not samples or samples == [None]:
         ap.error("give --sample conv-26 or --all")
 
     out = []
     for sample in samples:
-        summary, rows = run(args.system, sample)
+        summary, rows = run(args.system, sample, facts_dir=args.facts_dir)
         out.append({"summary": summary, "rows": rows})
 
     if args.json_out:
