@@ -720,10 +720,14 @@ class PersistentNeuroMCP:
                             t_low = txt_e.lower()
                             if entities and not all(re.search(rf"\b{re.escape(ent)}\b", t_low) for ent in entities):
                                 continue
+                            # Digits are values, not concepts: "number" bridges to "188" at
+                            # 0.57 purely because they co-occur, which in a large store matches
+                            # any row containing a number.
                             c_words = [
                                 w for w in re.findall(r"[a-z0-9]{2,}", t_low)
                                 if w not in {"the", "a", "an", "is", "are", "with", "at", "on", "in", "to"}
                                 and w not in entities
+                                and not w.isdigit()
                             ]
                             if not c_words:
                                 continue
