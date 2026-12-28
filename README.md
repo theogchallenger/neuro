@@ -23,37 +23,45 @@ Most memory systems answer every query. For a memory layer that is the wrong
 default: the agent has no way to tell a recalled fact from a confident guess.
 Neuro abstains when its memory cannot answer.
 
-## What it does that others do not
+## Where it loses
 
-Measured on our own benchmark: 7 of 10 LongMemEval conversations, hand-written
-facts, the same questions for every system, deterministic grading, open-source
-baselines only, no paid API keys. Zep and Letta are not compared because their
-hosted versions need paid keys.
+On 1,540 questions that could be answered from memory, Neuro returns the answer
+11.5% of the time.
 
-| 312 questions whose answer was **not** in memory | Abstains | Plausible but wrong |
+| 1,540 answerable questions | Answer found@5 | Abstains anyway |
 | :--- | ---: | ---: |
-| **Neuro** | **74.0%** | **~1%** |
-| BM25 keyword search | 0% | ~43% |
-| Mem0 (open source, local) | 0% | ~39% |
+| **Neuro** | **11.5%** | **47.1%** |
+| BM25 keyword search | 18.7% | 0% |
+| Mem0 (storage-only) | 28.1% | 0% |
 
-## What that costs
+It is the worst retriever of the three today, and it stays quiet on almost half
+the questions it could have answered. If you need breadth, use keyword search.
+Recall is the next thing being worked on.
 
-Refusal is a trade. On the same conversations, across the 1,041 questions it
-*could* answer:
+## Where it wins
 
-| 1,041 answerable questions | Answer found@5 | Abstains anyway |
-| :--- | ---: | ---: |
-| **Neuro** | **12.0%** | **47.9%** |
-| BM25 keyword search | 20.7% | 0% |
-| Mem0 (open source, local) | 30.5% | 0% |
+On 446 questions whose answer was never in memory:
 
-The harness is in `benchmarks/locomo_fact_recall/`. It needs `numpy` only, and `mem0ai` only
-for the Mem0 comparison: no keys, no network during a run, nothing paid.
+| 446 unanswerable questions | Abstains | Plausible but wrong | Obviously irrelevant |
+| :--- | ---: | ---: | ---: |
+| **Neuro** | **70.0%** | **7.0%** | **23.1%** |
+| BM25 keyword search | 0% | 50.7% | 0% |
+| Mem0 (storage-only) | 0% | 41.5% | 0% |
 
-Today Neuro recalls less than plain keyword search, and it stays quiet on about
-half the questions it could have answered. If you need breadth, use something
-else. If you need a memory layer that shuts up when it is unsure, this is the
-trade. Recall is the next thing being worked on.
+When Neuro is wrong, it is usually wrong in a way the agent can see: 312 of the
+446 it declines to answer, 31 it answers plausibly but wrongly, and 103 it
+answers in a way that is obviously irrelevant to the question. BM25 and Mem0
+answer all 446, and about half of those answers are plausible and wrong.
+
+That is the trade. A missing fact costs less than a wrong one.
+
+### How this was measured
+`benchmarks/locomo_fact_recall/` in this repo, 10 conversations, hand-written
+facts, the same questions for every system, deterministic grading, no LLM judge,
+CPU only. BM25 is a real baseline. Mem0 ran in storage-only mode because its
+extraction mode needs an LLM API key; Zep and Letta were not run because their
+hosted versions need paid credentials. Reproduce it and the numbers above are
+the numbers you get.
 
 ## Install
 
