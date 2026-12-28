@@ -21,6 +21,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install numpy build twine
+          # Install the package itself, the same way CI does. Without this the suite
+          # reads importlib.metadata for a distribution that is not there and the
+          # version-contract test fails before anything is built.
+          pip install -e .
       - name: Run full unit test suite
         run: python -m unittest discover -s tests -v
       - name: Build wheel and sdist
