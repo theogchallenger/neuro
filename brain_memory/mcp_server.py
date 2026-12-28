@@ -42,6 +42,10 @@ _EXPLICIT_PAST_STATE_RE = re.compile(
     re.IGNORECASE,
 )
 _PAST_AUX_RE = re.compile(r"\b(?:did|was|were)\b", re.IGNORECASE)
+# Words that ask for a value ("how much") rather than naming an attribute ("budget").
+# They must not count as the query's attribute when the abstain gate weighs evidence.
+_MEASURE_CUES = frozenset({'much', 'many', 'long', 'often', 'far', 'old', 'soon', 'frequently'})
+
 _HIST_STRIP_RE = re.compile(
     r"\b(?:where|when|what|which|who|whom|whose|how|did|does|do|was|were|is|are|has|have|had)\b",
     re.IGNORECASE,
@@ -597,8 +601,19 @@ class PersistentNeuroMCP:
                         if byte_sim >= 0.50:
                             branch_ok_flags.append(True)
                         elif allow_neocortex:
+                            # A single content word carries no corroboration: on its own the
+                            # co-occurrence bridge lets an unrelated attribute through
+                            # ("budget" -> "server" scores 0.40). Require a higher bar when
+                            # the query gives the bridge only one word to stand on.
+                            # A single attribute word carries no corroboration: on its own the
+                            # co-occurrence bridge lets an unrelated attribute through
+                            # ("budget" -> "server" scores 0.40). Value-seeking cues ("how much")
+                            # name no attribute, so they do not tighten the floor.
+                            _ents, _attr, _broad = self._extract_query_constraints(query)
+                            named_attrs = {w for w in _attr if w not in _MEASURE_CUES}
+                            neo_floor = 0.38 if len(named_attrs) != 1 else 0.45
                             neo_sim = self.neocortex.max_word_sim(qw, cand_words)
-                            branch_ok_flags.append(neo_sim >= 0.38)
+                            branch_ok_flags.append(neo_sim >= neo_floor)
                         else:
                             branch_ok_flags.append(False)
                     focus_ok = branch_ok_flags[-1] if branch_ok_flags else True
