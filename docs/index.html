@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/favicon-16.png" sizes="16x16">
 <link rel="apple-touch-icon" href="assets/icon-black.png">
 <meta property="og:title" content="Neuro — memory for AI agents that refuses to guess">
-<meta property="og:description" content="Local, CPU-only MCP memory server. It loses on recall today and abstains instead of guessing: 70% abstention on questions it cannot answer, against 0% for keyword search and Mem0.">
+<meta property="og:description" content="Local, CPU-only MCP memory server. It loses on recall today and abstains instead of guessing: on questions it cannot answer it declines 51% of them, where keyword search answers every one.">
 <meta property="og:image" content="https://theogchallenger.github.io/neuro/assets/social-card.png">
 <meta property="og:url" content="https://theogchallenger.github.io/neuro/">
 <meta name="twitter:card" content="summary_large_image">
@@ -67,12 +67,14 @@
       <caption>1,540 answerable questions</caption>
       <thead><tr><th></th><th>Answer found@5</th><th>Abstains anyway</th></tr></thead>
       <tbody>
-        <tr class="us"><th>Neuro</th><td>11.5%</td><td>47.1%</td></tr>
-        <tr><th>BM25 keyword search</th><td>18.7%</td><td>0%</td></tr>
-        <tr><th>Mem0</th><td>28.1%</td><td>0%</td></tr>
+        <tr class="us"><th>Neuro</th><td>11.7%</td><td>32.7%</td></tr>
+        <tr><th>BM25 keyword search</th><td>22.8%</td><td>0%</td></tr>
+        <tr><th>Mem0</th><td>not run on this corpus</td><td>not run on this corpus</td></tr>
       </tbody>
     </table>
-    <p>It is the worst retriever of the three today, and it stays quiet on almost half the questions it could have answered. If you need breadth, use keyword search. Recall is the next thing being worked on.</p>
+    <p>It is the weaker retriever today, and it stays quiet on a third of the questions it could have answered. If you need recall, use keyword search. Recall is the next thing being worked on.</p>
+    <p class="note">Mem0 is not in this table: its local mode needs an LLM key and a 1 GB embedder. On terse hand-written memories it reached 28.1% and answered every unanswerable question.</p>
+    <p class="note">56% of the single-hop questions here ask for something that appears in none of the dataset's own fact lines, so these rates are measured over questions a perfect memory could not answer either.</p>
   </section>
 
   <section>
@@ -82,19 +84,20 @@
       <caption>446 unanswerable questions</caption>
       <thead><tr><th></th><th>Abstains</th><th>Plausibly wrong</th><th>Irrelevant</th></tr></thead>
       <tbody>
-        <tr class="us"><th>Neuro</th><td>70.0%</td><td>7.0%</td><td>23.1%</td></tr>
-        <tr><th>BM25</th><td>0%</td><td>50.7%</td><td>0%</td></tr>
-        <tr><th>Mem0</th><td>0%</td><td>41.5%</td><td>0%</td></tr>
+        <tr class="us"><th>Neuro</th><td>51.1%</td><td>11.4%</td><td>37.4%</td></tr>
+        <tr><th>BM25</th><td>0%</td><td>90.4%</td><td>9.6%</td></tr>
+        <tr><th>Mem0</th><td>not run</td><td>not run</td><td>not run</td></tr>
       </tbody>
     </table>
-    <p>When Neuro is wrong, it is usually wrong in a way the agent can see: it declines 312 of the 446, answers 31 plausibly but wrongly, and answers 103 in a way that is obviously irrelevant to the question. BM25 and Mem0 answer all 446, and about half of those answers are plausible and wrong.</p>
+    <p class="note">56% of the single-hop questions here ask for something that appears in none of the dataset's own fact lines, so these rates are measured over questions a perfect memory could not answer either.</p>
+    <p>When Neuro is wrong, it is usually wrong in a way the agent can see: it declines 51.1% of the 446, answers 11.4% plausibly but wrongly, and answers 37.4% in a way that is obviously irrelevant to the question. Keyword search answers all 446, and 90.4% of those answers are plausible and wrong.</p>
     <p>That is the trade. A missing fact costs less than a wrong one.</p>
-    <p class="note">How this was measured: <code>benchmarks/locomo_fact_recall/</code> in the repo. Ten conversations, hand-written dated fact lines, one per fact, extracted from the dialogues, the same questions for every system, deterministic grading, no LLM judge, CPU only. BM25 is a real baseline. Mem0 ran in storage-only mode because its extraction mode needs an LLM API key; Zep and Letta were not run because their hosted versions need paid credentials.</p>
+    <p class="note">How this was measured: <code>benchmarks/locomo_fact_recall/</code> in the repo. 2,541 verbose observation facts, the same 1,986 questions used for every system (1,540 answerable, 446 not), deterministic grading, no LLM judge, CPU only. BM25 is a real baseline. Mem0 was not run on this corpus because its local mode needs an LLM key and a 1 GB embedder; Zep and Letta were never run because their hosted versions need paid credentials. On terse hand-written memories Neuro's refusal rate rises to 70% but recall does not change, and that is not the headline because terse notes are not what a real memory looks like.</p>
   </section>
 
   <section>
     <h2>Zero LLM tokens</h2>
-    <p>Remembering, updating contradictions and recalling all happen on CPU. Nothing is sent to a model to be stored or found: 26 tokens per query, against 104 for keyword search and 412 for Mem0.</p>
+    <p>Remembering, updating contradictions and recalling all happen on CPU. Nothing is sent to a model to be stored or found, so nothing is spent per write or per lookup.</p>
     <table>
       <caption>10,000-line history, the repo's own reproducible benchmark</caption>
       <thead><tr><th></th><th>Prompt tokens</th></tr></thead>
@@ -122,8 +125,8 @@
   <section>
     <h2>What it cannot do yet</h2>
     <ul>
-      <li>Recall below plain keyword search: 11.5% against 18.7% answer found@5, and 28.1% for Mem0 in storage-only mode.</li>
-      <li>It abstains on 47.1% of the questions it could have answered.</li>
+      <li>Recall below plain keyword search: 11.7% against 22.8% answer found@5.</li>
+      <li>It abstains on 32.7% of the questions it could have answered.</li>
       <li>No paraphrase matching: the stored wording has to line up with the question.</li>
       <li>Scaling past 1,024 dense neurons is open work.</li>
     </ul>
