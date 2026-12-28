@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuro — memory for AI agents that refuses to guess</title>
+<meta name="description" content="Neuro is a local memory layer for AI agents. Runs as an MCP server on CPU with zero LLM tokens, and abstains when its memory cannot answer.">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="icon" href="assets/favicon-16.png" sizes="16x16">
+<link rel="apple-touch-icon" href="assets/icon-black.png">
+<meta property="og:title" content="Neuro — memory for AI agents that refuses to guess">
+<meta property="og:description" content="Local, CPU-only MCP memory server. Abstains on 74% of questions it cannot answer, where keyword search and Mem0 abstain on none.">
+<meta property="og:image" content="https://theogchallenger.github.io/neuro/assets/social-card.png">
+<meta property="og:url" content="https://theogchallenger.github.io/neuro/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://theogchallenger.github.io/neuro/assets/social-card.png">
+<link rel="canonical" href="https://theogchallenger.github.io/neuro/">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="#top" aria-label="Neuro">
+    <img class="lockup lockup-light" src="assets/lockup-black.png" alt="Neuro" width="1600" height="463">
+    <img class="lockup lockup-dark" src="assets/lockup-white.png" alt="Neuro" width="753" height="218">
+  </a>
+  <nav>
+    <a href="https://github.com/theogchallenger/neuro">GitHub</a>
+    <a href="https://pypi.org/project/neuro-agent-memory/">PyPI</a>
+  </nav>
+</header>
+
+<main id="top">
+
+  <section class="hero">
+    <h1>Memory for AI&nbsp;agents that refuses to guess.</h1>
+    <p class="lede">Neuro is a local memory layer for AI agents. It runs as an MCP server on your CPU, with zero LLM tokens, no embeddings and no API key. When it does not know something, it says so.</p>
+    <div class="cmd"><code>pip install neuro-agent-memory</code></div>
+    <p class="meta">Apache-2.0 · one dependency (numpy) · nothing leaves your machine</p>
+  </section>
+
+  <section>
+    <h2>What that looks like</h2>
+    <div class="term">
+      <div class="row call"><code>neuro_remember</code><code>"Atul lives in Jaipur."</code></div>
+      <div class="row call"><code>neuro_remember</code><code>"Atul now lives in Bangalore."</code></div>
+      <div class="spacer"></div>
+      <div class="row call"><code>neuro_recall</code><code>"Where does Atul live now?"</code></div>
+      <div class="row out"><span>answer</span><code>"Atul now lives in Bangalore."</code></div>
+      <div class="row out"><span>score</span><span>3.5</span></div>
+      <div class="row out"><span>recall</span><span>1.7 ms</span></div>
+      <div class="row out"><span>llm tokens</span><span>0</span></div>
+      <div class="spacer"></div>
+      <div class="row call"><code>neuro_recall</code><code>"What is Atul's favourite colour?"</code></div>
+      <div class="row out"><span>answer</span><span>none</span></div>
+      <div class="row out"><span>abstained</span><span>true</span></div>
+      <div class="row out"><span>recall</span><span>0.9 ms</span></div>
+      <div class="row out"><span>llm tokens</span><span>0</span></div>
+    </div>
+    <p class="note">Real output from the installed package, trimmed to the answer lines. The contradiction replaced the old fact instead of sitting next to it, and the question it could not answer returned nothing at all.</p>
+  </section>
+
+  <section>
+    <h2>It refuses to guess</h2>
+    <p>Most memory systems answer every query. For a memory layer that is the wrong default, because the agent has no way to tell a recalled fact from a confident guess.</p>
+    <table>
+      <caption>312 questions whose answer was not in memory</caption>
+      <thead><tr><th></th><th>Abstains</th><th>Plausible but wrong</th></tr></thead>
+      <tbody>
+        <tr class="us"><th>Neuro</th><td>74.0%</td><td>~1%</td></tr>
+        <tr><th>BM25 keyword search</th><td>0%</td><td>~43%</td></tr>
+        <tr><th>Mem0 (open source, local)</th><td>0%</td><td>~39%</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Our benchmark: 7 of 10 LongMemEval conversations, hand-written facts, the same questions for every system, deterministic grading, open-source baselines only, no paid API keys. Zep and Letta are not compared because their hosted versions need paid keys.</p>
+  </section>
+
+  <section>
+    <h2>What that costs</h2>
+    <p>Refusal is a trade, not a free win. On the same conversations, across the 1,041 questions it <em>could</em> answer:</p>
+    <table>
+      <caption>1,041 answerable questions</caption>
+      <thead><tr><th></th><th>Answer found@5</th><th>Abstains anyway</th></tr></thead>
+      <tbody>
+        <tr class="us"><th>Neuro</th><td>12.0%</td><td>47.9%</td></tr>
+        <tr><th>BM25 keyword search</th><td>20.7%</td><td>0%</td></tr>
+        <tr><th>Mem0 (open source, local)</th><td>30.5%</td><td>0%</td></tr>
+      </tbody>
+    </table>
+    <p>So today Neuro recalls <strong>less than plain keyword search</strong>, and it stays quiet on about half the questions it could have answered. If you need breadth, use something else. If you need a memory layer that shuts up when it is unsure, this is the trade. Recall is the next thing being fixed.</p>
+  </section>
+
+  <section>
+    <h2>Zero LLM tokens</h2>
+    <p>Remembering, updating contradictions and recalling all happen on CPU. Nothing is sent to a model to be stored or found.</p>
+    <table>
+      <caption>10,000-line history, the repo's own reproducible benchmark</caption>
+      <thead><tr><th></th><th>Prompt tokens</th></tr></thead>
+      <tbody>
+        <tr><th>Full history in the prompt</th><td>298,068</td></tr>
+        <tr class="us"><th>Neuro + LLM</th><td>117</td></tr>
+      </tbody>
+    </table>
+    <p class="note">That is prompt size, not answer quality. Run it yourself: <code>python3 benchmarks/token_benchmark.py</code>.</p>
+  </section>
+
+  <section>
+    <h2>Install</h2>
+    <div class="cmd"><code>pip install neuro-agent-memory</code></div>
+    <div class="cmd"><code>neuro-verify</code></div>
+    <p>Then add it to any MCP client:</p>
+    <pre><code>{
+  "mcpServers": {
+    "neuro": { "command": "neuro-mcp" }
+  }
+}</code></pre>
+    <p>No account, no sign-up, no network calls. Storage is a local SQLite file.</p>
+  </section>
+
+  <section>
+    <h2>What it cannot do yet</h2>
+    <ul>
+      <li>Recall below plain keyword search: 12.0% against 20.7% answer found@5 on real conversations.</li>
+      <li>It abstains on 47.9% of the questions it could have answered.</li>
+      <li>No paraphrase matching: the stored wording has to line up with the question.</li>
+      <li>Scaling past 1,024 dense neurons is open work.</li>
+    </ul>
+  </section>
+
+</main>
+
+<footer>
+  <span>Apache-2.0</span>
+  <a href="https://github.com/theogchallenger/neuro">github.com/theogchallenger/neuro</a>
+  <a href="https://pypi.org/project/neuro-agent-memory/">pypi.org/project/neuro-agent-memory</a>
+</footer>
+</body>
+</html>
