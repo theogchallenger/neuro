@@ -22,7 +22,7 @@
 - **Remembers *Before* vs *Now*:** Tell it `"Atul lives in Delhi"` and later `"Atul now lives in Bangalore"`:
   - Ask `"Where does Atul live now?"` → **`Atul now lives in Bangalore.`**
   - Ask `"Where did Atul live before?"` → **`Atul lives in Delhi.`**
-- **Built for scale (`SQLite WAL + FTS5`):** Tested up to **1,000,000 rows** in **`76.6 MB` RAM** (`0.09–13.47 ms` recall).
+- **Built for scale (`SQLite WAL + FTS5`):** Measured at **1,000,000 rows**: recall **`0.84–48.3 ms`** (median `0.89 ms`), **`92.7 MB`** peak RSS while ingesting and **`64.2 MB`** while serving, `569 MB` on disk.
 
 ---
 
@@ -73,6 +73,14 @@ Add this to your AI app's MCP config file, then restart the app:
 
 > If you used `install.sh` / `install.ps1`, use `~/.neuro/venv/bin/neuro-mcp` (Mac/Linux) or `%USERPROFILE%\.neuro\venv\Scripts\neuro-mcp.exe` (Windows) as `"command"`.
 
+### The Four Tools
+| Tool | What it does |
+| :--- | :--- |
+| `neuro_remember` | Save facts, one per line. A contradicting single-valued fact supersedes the old one and reports what it replaced. |
+| `neuro_recall` | Ask a question. Returns the matching facts, or `abstained: true` with an empty answer when it has nothing. |
+| `neuro_stats` | Stored facts, active count, store path, storage engine. |
+| `neuro_reset` | Wipe the store. Requires `confirm: true` and refuses otherwise. |
+
 ### Make Your AI Remember Automatically
 Run once to add auto-memory rules for **Claude Code (`~/.claude/CLAUDE.md`)**, **Cursor (`~/.cursor/rules/neuro-memory.mdc`)**, and **Gemini/Antigravity (`~/.gemini/GEMINI.md`)**:
 ```bash
@@ -120,7 +128,9 @@ python3 benchmarks/prompt_cache_benchmark.py  # 10-turn KV-cache prefix reuse si
 | :--- | :--- | :--- | :--- | :--- |
 | **10 Lines** | `5/5` in **`1.87 ms`** | `abstained` in **`1.19 ms`** | **`64.25%`** (`192` vs `537` chars) | `0` LLM tokens |
 | **10,000 Lines** | `5/5` in **`3.18 ms`** | `abstained` in **`2.43 ms`** | **`99.97%`** (`192` vs `727,920` chars) | `0` LLM tokens |
-| **1,000,000 Rows** *(SQLite WAL + FTS5)* | **`0.09–13.47 ms`** | **`< 1 ms`** | — | **`76.6 MB` peak RSS**, `0` LLM tokens |
+| **1,000,000 Rows** *(SQLite WAL + FTS5)* | **`0.84–48.3 ms`** (median `0.89 ms`) | `abstained` in **`~0.9 ms`** | — | **`92.7 MB` peak RSS while ingesting, `64.2 MB` serving**, `0` LLM tokens |
+
+Measured with `million_row_benchmark.py` (in the repository) on one CPU-only machine: 1 vCPU, 2 GB RAM, no GPU. 1,000,000 rows ingested in 205 s at about 4,850 rows/s. Your numbers will differ with your hardware; the script is there so you can run it on yours.
 
 ### 2. BM25 vs Neuro Ablation (`ablation_benchmark.py`, 30 Hard Cases + 10k Distractors)
 
