@@ -57,8 +57,8 @@ That is the trade. A missing fact costs less than a wrong one.
 
 ### How this was measured
 `benchmarks/locomo_fact_recall/` in this repo, 10 conversations, hand-written
-facts, the same questions for every system, deterministic grading, no LLM judge,
-CPU only. BM25 is a real baseline. Mem0 ran in storage-only mode because its
+dated fact lines, one per fact, extracted from the dialogues, the same questions
+for every system, deterministic grading, no LLM judge, CPU only. BM25 is a real baseline. Mem0 ran in storage-only mode because its
 extraction mode needs an LLM API key; Zep and Letta were not run because their
 hosted versions need paid credentials. Reproduce it and the numbers above are
 the numbers you get.
