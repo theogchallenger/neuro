@@ -206,6 +206,22 @@ class PersistentNeuroMCP:
         return tags
 
     @staticmethod
+    def _value_attribute(val: str) -> str:
+        """A short attribute tag for an "is <value>" fact, used in the slot identity."""
+        v = (val or "").strip().lower()
+        if re.search(r"\b\d+\s*(?:years?|yrs?)\s+old\b", v):
+            return "age"
+        m = re.match(r"^(?:a|an)\s+(.+)$", v)
+        if m:
+            words = re.findall(r"[a-z]{3,}", m.group(1))
+            return words[0] if words else "kind"
+        m = re.match(r"^(\d+(?:\.\d+)?)\s*([a-z]+)$", v)
+        if m:
+            return m.group(2)
+        words = re.findall(r"[a-z]{3,}", v)
+        return words[-1] if words else "kind"
+
+    @staticmethod
     def _extract_slot(text: str) -> Optional[tuple[str, str]]:
         """Extract (slot_key, normalized_value) for single-valued factual statements."""
         clean = re.sub(r"[.!?]+$", "", (text or "").strip())
@@ -238,7 +254,10 @@ class PersistentNeuroMCP:
             elif rel in {"is", "are", "was", "were", "switched to", "changed to"}:
                 if val.startswith("port "):
                     return f"port:{subj}", val[5:]
-                rel_key = "is"
+                # "is 30 years old" and "is a graduate" are two attributes of one entity, not
+                # an update of one. Keep the attribute in the slot identity so the second does
+                # not supersede the first; a new value for the same attribute still does.
+                rel_key = f"is:{PersistentNeuroMCP._value_attribute(val)}"
             else:
                 rel_key = rel
             if len(subj) >= 1 and len(val) >= 1:
