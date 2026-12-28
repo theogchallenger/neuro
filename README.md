@@ -1,65 +1,65 @@
-<p align="center">
-  <img src="./assets/neuro_cover.png" width="100%" alt="Neuro — Local Memory for AI Agents" />
-</p>
+<!-- mcp-name: io.github.theogchallenger/neuro -->
 
 <p align="center">
-  <a href="https://pypi.org/project/neuro-agent-memory/"><img src="https://img.shields.io/pypi/v/neuro-agent-memory?color=10b981&label=PyPI" alt="PyPI neuro-agent-memory" /></a>
-  <a href="https://github.com/theogchallenger/neuro/actions/workflows/ci.yml"><img src="https://github.com/theogchallenger/neuro/actions/workflows/ci.yml/badge.svg" alt="Neuro CI" /></a>
-  <img src="https://img.shields.io/badge/memory%20tokens-0%20LLM%20tokens-10b981" alt="0 LLM Tokens" />
-  <img src="https://img.shields.io/badge/python-3.9%2B-3b82f6" alt="Python 3.9+" />
-  <img src="https://img.shields.io/badge/hardware-CPU%20only-8b5cf6" alt="CPU Only" />
-  <img src="https://img.shields.io/badge/license-Apache%202.0-64748b" alt="Apache 2.0 License" />
+  <img src="assets/neuro-mark.png" width="88" alt="Neuro">
 </p>
 
-# Neuro — A Tiny Brain for Your AI (100% Local, 0 LLM Tokens)
+<h1 align="center">Neuro</h1>
 
-**In plain English:** Normally, AI tools (Claude, Cursor, Antigravity) either **forget what you told them yesterday** or force you to **re-send huge chat histories** every time (slow + expensive).
+<p align="center"><strong>Memory for AI agents that refuses to guess.</strong></p>
 
-**Neuro is a local memory notebook on your computer.** It runs on your CPU with **1 dependency (`numpy`)**, **no GPU**, **no API keys**, and **no embedding model to download**.
+<p align="center">
+  <a href="https://pypi.org/project/neuro-agent-memory/"><img alt="PyPI" src="https://img.shields.io/pypi/v/neuro-agent-memory"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <img alt="LLM tokens" src="https://img.shields.io/badge/LLM%20tokens-0-brightgreen">
+  <img alt="CPU only" src="https://img.shields.io/badge/CPU-only-lightgrey">
+</p>
 
-- **Finds only what matters:** Out of 10,000+ saved lines, Neuro picks just the **1–5 matching lines** in **`~2 ms`** instead of sending the whole history (`99.97%` smaller prompt).
-- **Says "I don't know" for free:** If you ask something it has never seen, Neuro stops locally on your CPU in **`< 1 ms`** (`0` LLM tokens spent).
-- **Remembers *Before* vs *Now*:** Tell it `"Atul lives in Delhi"` and later `"Atul now lives in Bangalore"`:
-  - Ask `"Where does Atul live now?"` → **`Atul now lives in Bangalore.`**
-  - Ask `"Where did Atul live before?"` → **`Atul lives in Delhi.`**
-- **Built for scale (`SQLite WAL + FTS5`):** Measured at **1,000,000 rows**: recall **`0.84–48.3 ms`** (median `0.89 ms`), **`92.7 MB`** peak RSS while ingesting and **`64.2 MB`** while serving, `569 MB` on disk.
+Neuro is a local memory layer for AI agents, exposed as an MCP server. It stores
+facts, updates contradictions, and recalls on your CPU with zero LLM tokens, no
+embeddings and no API key.
 
----
+Most memory systems answer every query. For a memory layer that is the wrong
+default: the agent has no way to tell a recalled fact from a confident guess.
+Neuro abstains when its memory cannot answer.
 
-## How It Works
+## What it does that others do not
 
-```mermaid
-flowchart LR
-    Agent["Claude / Cursor / Antigravity / Any MCP App"] -->|Save or Ask| MCP["Neuro MCP Server (Your CPU · 0 LLM Tokens)"]
-    MCP -->|Unknown question| Skip["Stops locally ('I don't know' · 0 API tokens)"]
-    MCP -->|Known fact| LLM["Sends only 1–5 matching lines to your AI"]
-```
+Measured on our own benchmark: 7 of 10 LongMemEval conversations, hand-written
+facts, the same questions for every system, deterministic grading, open-source
+baselines only, no paid API keys. Zep and Letta are not compared because their
+hosted versions need paid keys.
 
----
+| 312 questions whose answer was **not** in memory | Abstains | Plausible but wrong |
+| :--- | ---: | ---: |
+| **Neuro** | **74.0%** | **~1%** |
+| BM25 keyword search | 0% | ~43% |
+| Mem0 (open source, local) | 0% | ~39% |
 
-## Install in 30 Seconds
+## What that costs
 
-### Option 1: PyPI (Recommended)
+Refusal is a trade. On the same conversations, across the 1,041 questions it
+*could* answer:
+
+| 1,041 answerable questions | Answer found@5 | Abstains anyway |
+| :--- | ---: | ---: |
+| **Neuro** | **12.0%** | **47.9%** |
+| BM25 keyword search | 20.7% | 0% |
+| Mem0 (open source, local) | 30.5% | 0% |
+
+Today Neuro recalls less than plain keyword search, and it stays quiet on about
+half the questions it could have answered. If you need breadth, use something
+else. If you need a memory layer that shuts up when it is unsure, this is the
+trade. Recall is the next thing being worked on.
+
+## Install
+
 ```bash
 pip install neuro-agent-memory
-```
-Or run without installing globally using `uv`:
-```bash
-uvx --from neuro-agent-memory neuro-mcp
+neuro-verify
 ```
 
-### Option 2: 1-Line Installer (Auto-Configures Claude Desktop & Cursor)
-- **Mac / Linux:**
-  ```bash
-  curl -fsSL https://raw.githubusercontent.com/theogchallenger/neuro/main/install.sh | bash
-  ```
-- **Windows (PowerShell):**
-  ```powershell
-  irm https://raw.githubusercontent.com/theogchallenger/neuro/main/install.ps1 | iex
-  ```
-
-### Connect to Any AI App (MCP Config)
-Add this to your AI app's MCP config file, then restart the app:
+Add it to any MCP client:
 
 ```json
 {
@@ -71,7 +71,30 @@ Add this to your AI app's MCP config file, then restart the app:
 }
 ```
 
+No account, no network calls. Storage is a local SQLite file.
+
+### Other ways to install
+
+Or run it without installing globally, using `uv`:
+
+```bash
+uvx --from neuro-agent-memory neuro-mcp
+```
+
+**1-Line Installer** (auto-configures Claude Desktop & Cursor):
+
+- **Mac / Linux:**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/theogchallenger/neuro/main/install.sh | bash
+  ```
+- **Windows (PowerShell):**
+  ```powershell
+  irm https://raw.githubusercontent.com/theogchallenger/neuro/main/install.ps1 | iex
+  ```
+
 > If you used `install.sh` / `install.ps1`, use `~/.neuro/venv/bin/neuro-mcp` (Mac/Linux) or `%USERPROFILE%\.neuro\venv\Scripts\neuro-mcp.exe` (Windows) as `"command"`.
+
+---
 
 ### The Four Tools
 | Tool | What it does |
@@ -96,6 +119,21 @@ Automatically call `neuro_remember` whenever I share durable preferences, projec
 ```bash
 neuro-verify
 ```
+
+---
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    Agent["Claude / Cursor / Antigravity / Any MCP App"] -->|Save or Ask| MCP["Neuro MCP Server (Your CPU · 0 LLM Tokens)"]
+    MCP -->|Unknown question| Skip["Stops locally ('I don't know' · 0 API tokens)"]
+    MCP -->|Known fact| LLM["Sends only 1–5 matching lines to your AI"]
+```
+
+---
 
 ---
 
@@ -153,18 +191,19 @@ Measured with `million_row_benchmark.py` (in the repository) on one CPU-only mac
 
 ```text
 neuro/
-├── assets/                     # Brand mascot & cover banner
+├── assets/                     # Brand mark, black and white (neuro-mark.png, neuro-mark-white.png)
 ├── benchmarks/
 │   ├── token_benchmark.py      # Reproducible 10 & 10k-line MCP benchmark
 │   ├── ablation_benchmark.py   # 30-case BM25 vs Neuro ablation (10k distractors)
 │   └── prompt_cache_benchmark.py # 10-turn prefix KV-cache hit-rate simulation
+├── docs/                       # Static landing page (GitHub Pages, served on release)
 ├── brain_memory/
 │   ├── mcp_server.py           # File-locked stdio MCP server (neuro-mcp)
 │   ├── sqlite_store.py         # Bounded-RAM SQLite WAL + rare-token FTS5 store
 │   ├── neocortex.py            # 1.5 MB quantized int8 pure-NumPy semantic bridge
 │   ├── hippocampus.py          # Sparse episodic memory & dendritic scoring
 │   └── verify.py               # 1-command CPU verification suite (neuro-verify)
-├── tests/                      # 67 unit tests (MCP, SQLite WAL, temporal, neuron)
+├── tests/                      # 120 unit tests (MCP, SQLite WAL, temporal, neuron)
 └── pyproject.toml              # PyPI package config (neuro-agent-memory)
 ```
 
