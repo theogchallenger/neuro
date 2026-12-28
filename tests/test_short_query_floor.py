@@ -80,3 +80,42 @@ class ShortQueryFloorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FramingAndPastCombinedTest(unittest.TestCase):
+    """The case neither PR tested alone: a past-marked question that also carries framing."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.brain = PersistentNeuroMCP(store_path=Path(self._tmp.name) / "neuro.db")
+        self.brain.remember("Atul lives in Delhi.")
+        self.brain.remember("Atul now lives in Bangalore.")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_framed_past_question_returns_the_old_value(self) -> None:
+        # "what" is framing (#24), "before" is a past marker (#18): both strips have to apply.
+        r = self.brain.recall("What did Atul live in before?")
+        self.assertFalse(r["abstained"], "framing plus a past marker dropped the historical hit")
+        self.assertIn("Delhi", r["answer"])
+
+    def test_framed_previously_question_returns_the_old_value(self) -> None:
+        # "previously" is in #18's marker list and not in #24's framing list.
+        r = self.brain.recall("What did Atul live in previously?")
+        self.assertFalse(r["abstained"])
+        self.assertIn("Delhi", r["answer"])
+
+    def test_unframed_past_question_still_returns_the_old_value(self) -> None:
+        r = self.brain.recall("Where did Atul live before?")
+        self.assertFalse(r["abstained"])
+        self.assertIn("Delhi", r["answer"])
+
+    def test_framed_present_question_returns_the_current_value(self) -> None:
+        r = self.brain.recall("Where does Atul live now?")
+        self.assertFalse(r["abstained"])
+        self.assertIn("Bangalore", r["answer"])
+
+    def test_framed_past_question_about_nothing_still_abstains(self) -> None:
+        r = self.brain.recall("What did Atul say before?")
+        self.assertTrue(r["abstained"], r["answer"])
