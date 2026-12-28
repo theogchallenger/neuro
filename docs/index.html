@@ -89,7 +89,7 @@
     </table>
     <p>When Neuro is wrong, it is usually wrong in a way the agent can see: it declines 312 of the 446, answers 31 plausibly but wrongly, and answers 103 in a way that is obviously irrelevant to the question. BM25 and Mem0 answer all 446, and about half of those answers are plausible and wrong.</p>
     <p>That is the trade. A missing fact costs less than a wrong one.</p>
-    <p class="note">How this was measured: <code>benchmarks/locomo_fact_recall/</code> in the repo. Ten conversations, hand-written facts, the same questions for every system, deterministic grading, no LLM judge, CPU only. BM25 is a real baseline. Mem0 ran in storage-only mode because its extraction mode needs an LLM API key; Zep and Letta were not run because their hosted versions need paid credentials.</p>
+    <p class="note">How this was measured: <code>benchmarks/locomo_fact_recall/</code> in the repo. Ten conversations, hand-written dated fact lines, one per fact, extracted from the dialogues, the same questions for every system, deterministic grading, no LLM judge, CPU only. BM25 is a real baseline. Mem0 ran in storage-only mode because its extraction mode needs an LLM API key; Zep and Letta were not run because their hosted versions need paid credentials.</p>
   </section>
 
   <section>
