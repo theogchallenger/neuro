@@ -42,6 +42,19 @@ _EXPLICIT_PAST_STATE_RE = re.compile(
     re.IGNORECASE,
 )
 _PAST_AUX_RE = re.compile(r"\b(?:did|was|were)\b", re.IGNORECASE)
+_HIST_STRIP_RE = re.compile(
+    r"\b(?:where|when|what|which|who|whom|whose|how|did|does|do|was|were|is|are|has|have|had)\b",
+    re.IGNORECASE,
+)
+
+
+def _strip_past_markers(query: str) -> str:
+    """Drop temporal markers, interrogatives and auxiliaries so a past-tense question is
+    matched on its content words ("Where did Atul live before?" -> "Atul live")."""
+    stripped = _EXPLICIT_PAST_STATE_RE.sub(" ", query)
+    stripped = _HIST_STRIP_RE.sub(" ", stripped)
+    stripped = re.sub(r"\s+", " ", stripped).strip(" ?.!,;:")
+    return stripped or query
 _GENERIC_HEADS = {
     "the", "a", "an", "i", "we", "senior", "lead", "primary", "backup",
     "user", "team", "service", "feature", "project",
@@ -613,13 +626,16 @@ class PersistentNeuroMCP:
                 }
 
             kept: List[Dict[str, Any]] = []
+            hist_query = _strip_past_markers(query) if (explicit_past or aux_past) else query
             if explicit_past:
-                # Historical Mode: retrieve LTD-suppressed (superseded=1) timeline traces
+                # Historical Mode: retrieve LTD-suppressed (superseded=1) timeline traces.
+                # Match on content words only: "before" describes the intent, it is not a term in
+                # the superseded row, so keeping it drops the score below the floor and abstains.
                 hist_hits = self.store.recall_candidates(
-                    query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
+                    hist_query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
                 )
                 kept = self._filter_neural_hits(
-                    query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
+                    hist_query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
                 )
                 if kept:
                     seen_k = {int(h["neuron_id"]) for h in kept}
@@ -666,10 +682,10 @@ class PersistentNeuroMCP:
 
                 if not kept and aux_past:
                     hist_hits = self.store.recall_candidates(
-                        query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
+                        hist_query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
                     )
                     kept = self._filter_neural_hits(
-                        query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
+                        hist_query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
                     )
                     kept.sort(key=lambda item: int(item["turn_idx"]))
 
