@@ -42,6 +42,24 @@ _EXPLICIT_PAST_STATE_RE = re.compile(
     re.IGNORECASE,
 )
 _PAST_AUX_RE = re.compile(r"\b(?:did|was|were)\b", re.IGNORECASE)
+# Question framing ("what is", "tell me about", a question mark) carries no content, but it
+# is counted in candidate scoring, so it pushes a short answerable query under the floor:
+# "Neuro" scores 11.8 on the same row where "What is Neuro?" scores 2.49. Strip it before
+# retrieval and scoring; the original query still drives entities and semantic tags.
+_QUESTION_FRAMING_RE = re.compile(
+    r"\b(?:what|whats|who|whom|whose|which|when|where|why|how|is|are|was|were|do|does|did|"
+    r"can|could|would|should|tell\s+me\s+about|tell\s+me|about|please|explain|describe)\b",
+    re.IGNORECASE,
+)
+
+
+def _content_query(query: str) -> str:
+    """The query with question framing and punctuation removed, or "" if nothing is left."""
+    stripped = _QUESTION_FRAMING_RE.sub(" ", query or "")
+    stripped = re.sub(r"[^\w\s'-]+", " ", stripped)
+    return re.sub(r"\s+", " ", stripped).strip()
+
+
 _GENERIC_HEADS = {
     "the", "a", "an", "i", "we", "senior", "lead", "primary", "backup",
     "user", "team", "service", "feature", "project",
@@ -595,6 +613,7 @@ class PersistentNeuroMCP:
         aux_past = bool(_PAST_AUX_RE.search(query))
         entities, _raw_attr, is_broad = self._extract_query_constraints(query)
         q_sem_tags = self._semantic_tags(query)
+        search_q = _content_query(query) or query
 
         with self._file_lock():
             self._sync_from_disk_unlocked()
@@ -616,10 +635,10 @@ class PersistentNeuroMCP:
             if explicit_past:
                 # Historical Mode: retrieve LTD-suppressed (superseded=1) timeline traces
                 hist_hits = self.store.recall_candidates(
-                    query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
+                    search_q, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
                 )
                 kept = self._filter_neural_hits(
-                    query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
+                    search_q, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
                 )
                 if kept:
                     seen_k = {int(h["neuron_id"]) for h in kept}
@@ -642,7 +661,7 @@ class PersistentNeuroMCP:
             else:
                 # Present / Active Mode
                 raw_hits = self.store.recall_candidates(
-                    query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=0
+                    search_q, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=0
                 )
                 if q_sem_tags:
                     seen_ep = {int(h["ep_idx"]): h for h in raw_hits}
@@ -657,7 +676,7 @@ class PersistentNeuroMCP:
                     raw_hits.sort(key=lambda h: float(h["score_mv"]), reverse=True)
 
                 kept = self._filter_neural_hits(
-                    query, raw_hits, entities, is_broad, q_sem_tags, min_mv=self.abstain_mv, top_k=top_k
+                    search_q, raw_hits, entities, is_broad, q_sem_tags, min_mv=self.abstain_mv, top_k=top_k
                 )
                 if kept and not self._has_negation(query):
                     aff = [h for h in kept if not self._has_negation(h["text"])]
@@ -666,20 +685,20 @@ class PersistentNeuroMCP:
 
                 if not kept and aux_past:
                     hist_hits = self.store.recall_candidates(
-                        query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
+                        search_q, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
                     )
                     kept = self._filter_neural_hits(
-                        query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
+                        search_q, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
                     )
                     kept.sort(key=lambda item: int(item["turn_idx"]))
 
                 # CA3 Hebbian Reconsolidation Bridge (E1 -> E2): if query uses old verb/context
                 if not kept and not aux_past:
                     hist_hits = self.store.recall_candidates(
-                        query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
+                        search_q, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
                     )
                     matched_hist = self._filter_neural_hits(
-                        query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
+                        search_q, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
                     )
                     seen_targets: set[int] = set()
                     bridged: List[Dict[str, Any]] = []
@@ -702,7 +721,7 @@ class PersistentNeuroMCP:
                 # Round-Robin Neocortex FTS5 Expansion + Top-2 Alignment (zero-overlap paraphrases)
                 if not kept and not aux_past and not raw_hits:
                     exp_q_words = [
-                        w for w in re.findall(r"[a-z0-9]{3,}", query.lower())
+                        w for w in re.findall(r"[a-z0-9]{3,}", search_q.lower())
                         if w not in _BRANCH_IGNORE_WORDS and w not in entities
                     ]
                     if exp_q_words:
@@ -753,7 +772,7 @@ class PersistentNeuroMCP:
 
                 # CA3 2-Hop Spreading Activation: bridge from Hop 1's novel entities to Hop 2
                 if kept and len(kept) < top_k:
-                    q_low_words = set(re.findall(r"[a-z0-9]{3,}", query.lower()))
+                    q_low_words = set(re.findall(r"[a-z0-9]{3,}", search_q.lower()))
                     hop1_ids = {int(h["neuron_id"]) for h in kept}
                     bridge_ents = [
                         m.group(1)
