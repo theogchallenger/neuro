@@ -49,6 +49,24 @@ _GENERIC_HEADS = {
 
 
 DEFAULT_STORE = Path(os.environ.get("NEURO_STORE_PATH", str(Path.home() / ".neuro" / "memory.json")))
+
+# MCP revisions this server can speak. It implements the tools subset (initialize, ping,
+# tools/list, tools/call), which is stable across these revisions; add to this list when
+# the specification moves and the server has been checked against the new revision.
+_SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+_LATEST_PROTOCOL = _SUPPORTED_PROTOCOLS[-1]
+
+
+def _package_version() -> str:
+    """Version from the installed package metadata, so it cannot drift from the release."""
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+
+        return version("neuro-agent-memory")
+    except PackageNotFoundError:
+        return "0.0.0+unknown"
+    except Exception:
+        return "0.0.0+unknown"
 MAX_REMEMBER_BYTES = 1024 * 1024  # 1 MB per write call
 MAX_QUERY_BYTES = 8192
 MAX_TOP_K = 100
@@ -976,13 +994,14 @@ def main() -> None:
             if not isinstance(params, dict):
                 raise ValueError("Invalid params: expected JSON object")
             if method == "initialize":
+                requested = str(params.get("protocolVersion") or "")
                 _write_msg({
                     "jsonrpc": "2.0",
                     "id": req_id,
                     "result": {
-                        "protocolVersion": "2024-11-05",
+                        "protocolVersion": requested if requested in _SUPPORTED_PROTOCOLS else _LATEST_PROTOCOL,
                         "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "neuro-memory", "version": "0.3.0"},
+                        "serverInfo": {"name": "neuro-memory", "version": _package_version()},
                     },
                 })
             elif method == "ping":
@@ -996,28 +1015,44 @@ def main() -> None:
                     args = {}
                 if not isinstance(args, dict):
                     raise ValueError("Invalid arguments: expected JSON object")
-                if name == "neuro_remember":
-                    out = server.remember(args.get("text", ""), str(args.get("session_id", "antigravity")))
-                elif name == "neuro_recall":
+                if name not in {"neuro_remember", "neuro_recall", "neuro_stats", "neuro_reset"}:
+                    # A tool that does not exist is a caller mistake, not a tool failure.
+                    raise ValueError(f"Unknown tool: {name}")
+                if name == "neuro_recall":
                     raw_top_k = args.get("top_k", 12)
                     if isinstance(raw_top_k, bool) or not isinstance(raw_top_k, int):
+                        # Malformed arguments stay a protocol error, as before.
                         raise ValueError("top_k must be an integer between 1 and 100")
-                    out = server.recall(args.get("query", ""), raw_top_k)
-                elif name == "neuro_stats":
-                    out = server.stats()
-                elif name == "neuro_reset":
-                    out = server.reset(confirm=bool(args.get("confirm", False)))
+                try:
+                    if name == "neuro_remember":
+                        out = server.remember(args.get("text", ""), str(args.get("session_id", "antigravity")))
+                    elif name == "neuro_recall":
+                        out = server.recall(args.get("query", ""), raw_top_k)
+                    elif name == "neuro_stats":
+                        out = server.stats()
+                    else:
+                        out = server.reset(confirm=bool(args.get("confirm", False)))
+                except Exception as exc:
+                    # A tool refusing to act (neuro_reset without confirm, a bad top_k) is a tool
+                    # result, not a protocol failure. Clients render a JSON-RPC error as a broken
+                    # server, which is how a deliberate refusal was being shown.
+                    _write_msg({
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {
+                            "content": [{"type": "text", "text": str(exc)}],
+                            "isError": True,
+                        },
+                    })
                 else:
-                    raise ValueError(f"Unknown tool: {name}")
-
-                _write_msg({
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {
-                        "content": [{"type": "text", "text": json.dumps(out, indent=2)}],
-                        "isError": False,
-                    },
-                })
+                    _write_msg({
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {
+                            "content": [{"type": "text", "text": json.dumps(out, indent=2)}],
+                            "isError": False,
+                        },
+                    })
             else:
                 _write_msg({
                     "jsonrpc": "2.0",
