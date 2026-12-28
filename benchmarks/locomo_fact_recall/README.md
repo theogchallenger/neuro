@@ -7,10 +7,12 @@ Grading is deterministic token containment, so every number here is a lower boun
 ## The finding
 
 **How often Neuro refuses depends on how the memories are written, not on how many there are and
-not on what the system can find.** Recall is flat across the two corpora (11.5% vs 11.7%); the
-refusal rate is not (70.0% vs 51.1%), and neither is false abstention (47.1% vs 32.7%).
+not on what the system can find.** Recall is flat across the two corpora (11.5% vs 12.3%); the
+refusal rate is not (70.0% vs 58.5%), and neither is false abstention (47.1% vs 32.5%). The Corpus A
+figures below were measured on 0.3.0 and are kept as history; current main produces the Corpus B
+numbers.
 
-## Corpus A: hand-written terse facts (`facts/`, 829 lines)
+## Corpus A: hand-written terse facts (`facts/`, 896 lines) - measured on 0.3.0, history
 
 One dated line per fact, written by hand from each conversation's dialogue, the way an agent would
 store a fact after a conversation: `[03 August 2023] Calvin took his Ferrari for a service.`
@@ -37,7 +39,7 @@ become 3,385 episodes inside Neuro, which splits compound sentences.
 
 | system | answer containment@5 | false abstention | abstains on unanswerable | leaks adversarial answer | tokens/query | latency p50 |
 |---|---|---|---|---|---|---|
-| **Neuro 0.3.0** | **180/1,540 (11.7%)** | **503/1,540 (32.7%)** | **228/446 (51.1%)** | **21/446 (4.7%)** | 23.0 | 17.3 ms |
+| **Neuro, main at 6cd53c6** | **189/1,540 (12.3%)** | **500/1,540 (32.5%)** | **261/446 (58.5%)** | **22/446 (4.9%)** | 28.2 | 15.8 ms |
 | SQLite FTS5 BM25 | 351/1,540 (22.8%) | 0 (0.0%) | 0 (0.0%) | 193/446 (43.3%) | 89.0 | 0.18 ms |
 | Mem0 OSS 2.2.1 storage mode | 555/1,540 (36.0%) | 0 (0.0%) | 0 (0.0%) | 156/446 (35.0%) | 337.4 | 10.3 ms |
 The Mem0 row was measured on 0.3.0 and has not been re-run on current main: its local mode
@@ -48,7 +50,7 @@ Partition of the 446:
 
 | system | abstained | plausible but wrong | answered, under half the question's tokens |
 |---|---|---|---|
-| Neuro | 228 (51.1%) | 51 (11.4%) | 167 (37.4%) |
+| Neuro | 261 (58.5%) | 54 (12.1%) | 131 (29.4%) |
 | BM25 | 0 (0.0%) | 403 (90.4%) | 43 (9.6%) |
 | Mem0 | 0 (0.0%) | 266 (59.6%) | 180 (40.4%) |
 
