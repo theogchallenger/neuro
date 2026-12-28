@@ -26,42 +26,46 @@ Neuro abstains when its memory cannot answer.
 ## Where it loses
 
 On 1,540 questions that could be answered from memory, Neuro returns the answer
-11.5% of the time.
+12.3% of the time.
 
 | 1,540 answerable questions | Answer found@5 | Abstains anyway |
 | :--- | ---: | ---: |
-| **Neuro** | **11.5%** | **47.1%** |
-| BM25 keyword search | 18.7% | 0% |
-| Mem0 (storage-only) | 28.1% | 0% |
+| **Neuro** | **12.3%** | **32.5%** |
+| BM25 keyword search | 22.8% | 0% |
+| Mem0 (open source, local) | 36.0% | 0% |
 
-It is the worst retriever of the three today, and it stays quiet on almost half
-the questions it could have answered. If you need breadth, use keyword search.
-Recall is the next thing being worked on.
+It is the worst retriever of the three, and it stays quiet on a third of the
+questions it could have answered. Mem0 finds the answer three times as often. If
+you need recall, use something else. Recall is the next thing being worked on.
 
 ## Where it wins
 
 On 446 questions whose answer was never in memory:
 
-| 446 unanswerable questions | Abstains | Plausible but wrong | Obviously irrelevant |
+| 446 unanswerable questions | Abstains | Plausibly wrong | Irrelevant |
 | :--- | ---: | ---: | ---: |
-| **Neuro** | **70.0%** | **7.0%** | **23.1%** |
-| BM25 keyword search | 0% | 50.7% | 0% |
-| Mem0 (storage-only) | 0% | 41.5% | 0% |
+| **Neuro** | **58.5%** | **12.1%** | **29.4%** |
+| BM25 keyword search | 0% | 90.4% | 9.6% |
+| Mem0 (open source, local) | 0% | 59.6% | 40.4% |
 
-When Neuro is wrong, it is usually wrong in a way the agent can see: 312 of the
-446 it declines to answer, 31 it answers plausibly but wrongly, and 103 it
-answers in a way that is obviously irrelevant to the question. BM25 and Mem0
-answer all 446, and about half of those answers are plausible and wrong.
+56% of the single-hop questions here ask for something that appears in none of
+the dataset's own fact lines, so these rates are measured over questions a
+perfect memory could not answer either.
 
-That is the trade. A missing fact costs less than a wrong one.
+When Neuro is wrong it is usually wrong in a way the agent can see. Both
+baselines answer all 446 of these questions: keyword search is plausible but
+wrong on 90.4% of them, Mem0 on 59.6%. Neuro finds fewer answers than either
+alternative, and it is five times less likely than Mem0 to give you a confident
+wrong one. That is the trade: a missing fact costs less than a wrong one.
+
+On terse hand-written memories Neuro's refusal rate rises to 70% but recall does
+not change, and we do not publish that as the headline because terse notes are
+not what a real memory looks like.
 
 ### How this was measured
-`benchmarks/locomo_fact_recall/` in this repo, 10 conversations, hand-written
-dated fact lines, one per fact, extracted from the dialogues, the same questions
-for every system, deterministic grading, no LLM judge, CPU only. BM25 is a real baseline. Mem0 ran in storage-only mode because its
-extraction mode needs an LLM API key; Zep and Letta were not run because their
-hosted versions need paid credentials. Reproduce it and the numbers above are
-the numbers you get.
+`benchmarks/locomo_fact_recall/` in this repo. 2,541 observation facts, the same
+1,986 questions used for every system, deterministic grading, no LLM judge, CPU
+only. Mem0 ran open source and local. Reproduce it and the numbers above are the numbers you get.
 
 ## Install
 
