@@ -42,10 +42,25 @@ _EXPLICIT_PAST_STATE_RE = re.compile(
     re.IGNORECASE,
 )
 _PAST_AUX_RE = re.compile(r"\b(?:did|was|were)\b", re.IGNORECASE)
-# Question framing ("what is", "tell me about", a question mark) carries no content, but it
-# is counted in candidate scoring, so it pushes a short answerable query under the floor:
-# "Neuro" scores 11.8 on the same row where "What is Neuro?" scores 2.49. Strip it before
-# retrieval and scoring; the original query still drives entities and semantic tags.
+_HIST_STRIP_RE = re.compile(
+    r"\b(?:where|when|what|which|who|whom|whose|how|did|does|do|was|were|is|are|has|have|had)\b",
+    re.IGNORECASE,
+)
+
+
+def _strip_past_markers(query: str) -> str:
+    """Drop temporal markers, interrogatives and auxiliaries so a past-tense question is
+    matched on its content words ("Where did Atul live before?" -> "Atul live")."""
+    stripped = _EXPLICIT_PAST_STATE_RE.sub(" ", query)
+    stripped = _HIST_STRIP_RE.sub(" ", stripped)
+    stripped = re.sub(r"\s+", " ", stripped).strip(" ?.!,;:")
+    return stripped or query
+
+
+# Question framing ("what is", "tell me about", a question mark) carries no content, but it is
+# counted in candidate scoring, so it pushes a short answerable query under the floor: "Neuro"
+# scores 11.8 on the same row where "What is Neuro?" scores 2.49. Strip it before retrieval and
+# scoring. The historical path then applies _strip_past_markers on top, so it gets both strips.
 _QUESTION_FRAMING_RE = re.compile(
     r"\b(?:what|whats|who|whom|whose|which|when|where|why|how|is|are|was|were|do|does|did|"
     r"can|could|would|should|tell\s+me\s+about|tell\s+me|about|please|explain|describe)\b",
@@ -58,8 +73,6 @@ def _content_query(query: str) -> str:
     stripped = _QUESTION_FRAMING_RE.sub(" ", query or "")
     stripped = re.sub(r"[^\w\s'-]+", " ", stripped)
     return re.sub(r"\s+", " ", stripped).strip()
-
-
 _GENERIC_HEADS = {
     "the", "a", "an", "i", "we", "senior", "lead", "primary", "backup",
     "user", "team", "service", "feature", "project",
@@ -224,6 +237,22 @@ class PersistentNeuroMCP:
         return tags
 
     @staticmethod
+    def _value_attribute(val: str) -> str:
+        """A short attribute tag for an "is <value>" fact, used in the slot identity."""
+        v = (val or "").strip().lower()
+        if re.search(r"\b\d+\s*(?:years?|yrs?)\s+old\b", v):
+            return "age"
+        m = re.match(r"^(?:a|an)\s+(.+)$", v)
+        if m:
+            words = re.findall(r"[a-z]{3,}", m.group(1))
+            return words[0] if words else "kind"
+        m = re.match(r"^(\d+(?:\.\d+)?)\s*([a-z]+)$", v)
+        if m:
+            return m.group(2)
+        words = re.findall(r"[a-z]{3,}", v)
+        return words[-1] if words else "kind"
+
+    @staticmethod
     def _extract_slot(text: str) -> Optional[tuple[str, str]]:
         """Extract (slot_key, normalized_value) for single-valued factual statements."""
         clean = re.sub(r"[.!?]+$", "", (text or "").strip())
@@ -256,7 +285,10 @@ class PersistentNeuroMCP:
             elif rel in {"is", "are", "was", "were", "switched to", "changed to"}:
                 if val.startswith("port "):
                     return f"port:{subj}", val[5:]
-                rel_key = "is"
+                # "is 30 years old" and "is a graduate" are two attributes of one entity, not
+                # an update of one. Keep the attribute in the slot identity so the second does
+                # not supersede the first; a new value for the same attribute still does.
+                rel_key = f"is:{PersistentNeuroMCP._value_attribute(val)}"
             else:
                 rel_key = rel
             if len(subj) >= 1 and len(val) >= 1:
@@ -632,13 +664,16 @@ class PersistentNeuroMCP:
                 }
 
             kept: List[Dict[str, Any]] = []
+            hist_query = _strip_past_markers(search_q) if (explicit_past or aux_past) else search_q
             if explicit_past:
-                # Historical Mode: retrieve LTD-suppressed (superseded=1) timeline traces
+                # Historical Mode: retrieve LTD-suppressed (superseded=1) timeline traces.
+                # Match on content words only: "before" describes the intent, it is not a term in
+                # the superseded row, so keeping it drops the score below the floor and abstains.
                 hist_hits = self.store.recall_candidates(
-                    search_q, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
+                    hist_query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
                 )
                 kept = self._filter_neural_hits(
-                    search_q, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
+                    hist_query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
                 )
                 if kept:
                     seen_k = {int(h["neuron_id"]) for h in kept}
@@ -685,10 +720,10 @@ class PersistentNeuroMCP:
 
                 if not kept and aux_past:
                     hist_hits = self.store.recall_candidates(
-                        search_q, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
+                        hist_query, top_k=max(top_k * 2, 16), candidate_limit=150, superseded_flag=1
                     )
                     kept = self._filter_neural_hits(
-                        search_q, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
+                        hist_query, hist_hits, entities, is_broad, q_sem_tags, min_mv=2.0, top_k=top_k
                     )
                     kept.sort(key=lambda item: int(item["turn_idx"]))
 
