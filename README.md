@@ -47,6 +47,9 @@ Refusal is a trade. On the same conversations, across the 1,041 questions it
 | BM25 keyword search | 20.7% | 0% |
 | Mem0 (open source, local) | 30.5% | 0% |
 
+The harness is in `benchmarks/locomo_fact_recall/`. It needs `numpy` only, and `mem0ai` only
+for the Mem0 comparison: no keys, no network during a run, nothing paid.
+
 Today Neuro recalls less than plain keyword search, and it stays quiet on about
 half the questions it could have answered. If you need breadth, use something
 else. If you need a memory layer that shuts up when it is unsure, this is the
