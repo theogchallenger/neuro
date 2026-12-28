@@ -274,6 +274,60 @@ class PersistentNeuroMCP:
         words = re.findall(r"[a-z]{3,}", v)
         return words[-1] if words else "kind"
 
+    # Field names that can stand alone in front of a colon.
+    _FIELD_WORDS = frozenset({
+        "status", "port", "version", "owner", "date", "deadline", "price", "budget",
+        "url", "email", "address", "host", "title", "id", "key", "token", "time",
+        "location", "phone", "model", "environment", "branch", "release", "license",
+        "summary", "note", "notes", "source", "author", "duration", "cost",
+    })
+
+    # Labels that sit in front of a colon in a transcript, never a field name.
+    _SPEAKER_LABEL_WORDS = frozenset({
+        "user", "assistant", "system", "human", "ai", "bot", "agent", "speaker",
+        "customer", "client", "host", "moderator", "admin", "me", "you", "q", "a",
+        "interviewer", "interviewee", "operator", "guest", "caller", "moderator",
+    })
+
+    @staticmethod
+    def _looks_like_key_value(key: str, val: str) -> bool:
+        """Is "Key: Value" a field with a value, or a speaker label with a sentence?
+
+        A dialogue turn ("Caroline: I went to a support group yesterday") has the same shape as
+        a real field ("Server port: 9000"). Parsed as key-value, every later line from that
+        speaker lands in one slot and the conversation collapses to one memory per speaker.
+        When in doubt this says no: an unparsed line is a slightly longer fact, a wrongly
+        parsed one destroys memories.
+        """
+        k = re.sub(r"\s+", " ", (key or "").strip())
+        v = re.sub(r"\s+", " ", (val or "").strip())
+        if not k or not v:
+            return False
+        kws = k.split()
+        vws = v.split()
+        if len(kws) > 4 or not vws or len(vws) > 14:
+            return False
+        if k.lower() in PersistentNeuroMCP._SPEAKER_LABEL_WORDS:
+            return False
+        # A value that speaks in the first person is something someone said, not a field value.
+        if re.search(
+            r"\b(?:i|i'm|i've|i'd|i'll|me|my|mine|myself|we|we're|we've|our|ours|us)\b",
+            v,
+            flags=re.IGNORECASE,
+        ):
+            return False
+        # Typed values (numbers, dates, URLs, addresses) are fields whatever the key looks like.
+        if (
+            re.fullmatch(r"[\d\s.,:+\-/()%#]+", v)
+            or re.search(r"https?://|\S+@\S+\.\S+|\b\d{4}-\d{2}-\d{2}\b", v)
+        ):
+            return True
+        # A single capitalised word is a name far more often than a field label ("Caroline: Hey
+        # Mel!"), so it has to be a field we recognise to count.
+        if len(kws) == 1 and re.fullmatch(r"[A-Z][a-z]+", k):
+            return k.lower() in PersistentNeuroMCP._FIELD_WORDS and len(vws) <= 8
+        return len(vws) <= 8
+
     @staticmethod
     def _extract_slot(text: str) -> Optional[tuple[str, str]]:
         """Extract (slot_key, normalized_value) for single-valued factual statements."""
@@ -283,7 +337,7 @@ class PersistentNeuroMCP:
 
         # Pattern 1: "Key: Value"
         m_colon = re.match(r"^([A-Za-z0-9 _'-]{2,50}):\s+(.+)$", clean)
-        if m_colon:
+        if m_colon and PersistentNeuroMCP._looks_like_key_value(m_colon.group(1), m_colon.group(2)):
             subj = re.sub(r"\s+", " ", m_colon.group(1).strip().lower())
             val = re.sub(r"\s+", " ", m_colon.group(2).strip().lower())
             return f"kv:{subj}", val
