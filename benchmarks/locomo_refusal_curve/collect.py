@@ -1,13 +1,13 @@
 """Collect per-question scores + returned texts for Neuro, BM25, dense on corpus B."""
 import json, re, sqlite3, sys, time
-sys.path.insert(0,'/tmp/neuro_main/benchmarks/locomo_fact_recall')
-sys.path.insert(0,'/tmp/neuro_main')
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
 import harness as H
 from brain_memory.mcp_server import PersistentNeuroMCP
 from pathlib import Path
 import tempfile
 
-DATA=Path('/tmp/neuro_main/benchmarks/locomo_fact_recall/data/locomo10.json')
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
 d=json.load(open(DATA))
 K=5
 
@@ -61,4 +61,13 @@ if __name__=='__main__':
         lines=lines_for(s); qa=H.load_locomo(s['sample_id'])
         allout[s['sample_id']]=fn(s['sample_id'],lines,qa)
         print(which, s['sample_id'], len(lines), round(time.time()-t0,1), flush=True)
-    json.dump(allout, open(f'/workspace/neuro-bench/curve/{which}.json','w'))
+    json.dump(allout, open(HERE/f'{which}.json','w'))
+
+import os, sys
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+BENCH = HERE.parent
+REPO = BENCH.parent
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
