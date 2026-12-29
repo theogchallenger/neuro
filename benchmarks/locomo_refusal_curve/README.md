@@ -59,6 +59,15 @@ A target below a system's floor is written as empty cells, not as a made-up numb
 | MiniLM + its own threshold | 58.5% | 17.3% | 9.0% | 23.3% | 19.5% | 57.5% |
 | BM25 + its own threshold | 58.5% | 41.0% | 23.8% | 12.3% | 68.0% | 23.0% |
 
+## Volume, and why top-1 is the primary column
+
+`containment@5` rewards returning more text: five lines give five chances to carry the gold answer's
+tokens. The systems here return very different amounts - Neuro 1.4 lines / 112 characters, thresholded
+BM25 5 lines / 441 characters, Mem0 20 lines / 1,682 characters - so `results.csv` carries
+`containment_at_1`, `lines_mean` and `chars_mean` beside it, and **top-1 is the primary number** for
+any cross-system comparison. Where the two disagree about whether a change helped, the disagreement is
+the finding.
+
 ## The bar
 
 **17.3%.** That is MiniLM cosine similarity at 58.5% refusal: a free, 90 MB, off-the-shelf encoder,
