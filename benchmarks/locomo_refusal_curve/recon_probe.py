@@ -10,17 +10,25 @@ Signal definition (proxy v0, written here, NOT the research lead's implementatio
 Nothing here decides anything in the product. It answers one question: where does this signal
 disagree with the gate, and on those questions which one is right?
 """
+import os, sys
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+BENCH = HERE.parent
+REPO = BENCH.parent
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
+
 import json, re
 from pathlib import Path
 import numpy as np
-sys_path='/tmp/neuro_main/benchmarks/locomo_fact_recall'
-import sys; sys.path.insert(0,sys_path)
+sys.path.insert(0,sys_path)
 import harness as H
 from sentence_transformers import SentenceTransformer
 
 K=5
-DATA=Path('/tmp/neuro_main/benchmarks/locomo_fact_recall/data/locomo10.json')
-OUT=Path('/workspace/neuro-bench/curve/recon.json')
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
+OUT=HERE/'recon.json'
 d=json.load(open(DATA))
 model=SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2', device='cpu')
 store=json.load(open(OUT)) if OUT.exists() else {}
