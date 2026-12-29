@@ -1,6 +1,5 @@
 """Standalone brain_memory package."""
 
-from .brain import AbsorbResult, BrainWakeResult, DigitalBrain
 from .embedder import (
     BaseEmbedder,
     CallableEmbedder,
@@ -31,7 +30,6 @@ from .human_brain import EpisodicChunk, HumanBrain, HumanWakeResult
 from .human_neuron import DendriticBranch, HumanCorticalNeuron, HumanFireResult
 from .living_human_neuron import CorticalMicrocircuit, LivingCorticalSheet, LivingHumanNeuron
 from .living_neuron import DopamineSurpriseGate, FlyHash, LivingFireResult, LivingNeuron
-from .neuron import DigitalNeuron, FireResult
 from .sensory_cortex import (
     NumericReceptorBank,
     RawByteDelayReceptorBank,
@@ -45,11 +43,6 @@ from .unified_brain import UnifiedLivingBrain
 from .vectorized_cortex import VectorizedHumanCorticalPopulation
 
 __all__ = [
-    "DigitalBrain",
-    "BrainWakeResult",
-    "AbsorbResult",
-    "DigitalNeuron",
-    "FireResult",
     "LivingNeuron",
     "LivingFireResult",
     "FlyHash",
