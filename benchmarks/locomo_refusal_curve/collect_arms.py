@@ -6,15 +6,24 @@ arm=rules_off  : mcp_server's hand-written gate bypassed (no min_mv floor, no en
 arm=model_off  : the store's hippocampal receptor encoder replaced by a plain bag-of-words encoder
                  (CRC32-hashed, L2 normalised); every hand-written rule kept.
 """
+import os, sys
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+BENCH = HERE.parent
+REPO = BENCH.parent
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
+
 import json, math, re, sys, tempfile, zlib
 from pathlib import Path
-sys.path.insert(0,'/tmp/neuro_main/benchmarks/locomo_fact_recall')
-sys.path.insert(0,'/tmp/neuro_main')
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
 import harness as H
 from brain_memory.mcp_server import PersistentNeuroMCP
 
 K=5
-DATA=Path('/tmp/neuro_main/benchmarks/locomo_fact_recall/data/locomo10.json')
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
 d=json.load(open(DATA))
 
 def lines_for(s):
@@ -49,7 +58,7 @@ def recall_rules_off(self, query, top_k=12):
     return {"hits":kept, "abstained":len(kept)==0, "total_neurons":total}
 
 arm=sys.argv[1]; ids=sys.argv[2:]
-outp=Path(f'/workspace/neuro-bench/curve/{arm}.json')
+outp=HERE/f'{arm}.json'
 store=json.load(open(outp)) if outp.exists() else {}
 for s in d:
     if s['sample_id'] not in ids: continue
