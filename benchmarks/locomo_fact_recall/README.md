@@ -9,7 +9,7 @@ Grading is deterministic token containment, so every number here is a lower boun
 **How often Neuro refuses depends on how the memories are written, not on how many there are and
 not on what the system can find.** Recall is flat across the two corpora (11.8% vs 12.3%
 containment@5, 9.4% vs 10.6% containment@1 on main); the refusal rate is not (69.7% vs 58.5%), and
-neither is false abstention (47.1% vs 32.5%).
+neither is false abstention (47.3% vs 32.5%).
 
 ## Two metrics, and why
 
@@ -32,7 +32,7 @@ store a fact after a conversation: `[03 August 2023] Calvin took his Ferrari for
 
 | system | containment@5 | **containment@1** | lines | chars | false abstention | abstains on unanswerable | leaks adversarial | tokens/query | p50 |
 |---|---|---|---|---|---|---|---|---|---|
-| **Neuro (main 23e33fb)** | 181/1,540 (11.8%) | **144/1,540 (9.4%)** | 1.27 | 95 | 47.1% | 69.7% | 4.0% | 26.3 | 8.8 ms |
+| **Neuro (main 23e33fb)** | 181/1,540 (11.8%) | **144/1,540 (9.4%)** | 1.27 | 95 | 47.3% | 69.7% | 4.0% | 26.3 | 8.8 ms |
 | SQLite FTS5 BM25 | 288/1,540 (18.7%) | **174/1,540 (11.3%)** | 4.99 | 381 | 0.0% | 0.0% | 20.0% | 104.4 | 0.08 ms |
 | Mem0 OSS 2.2.1 storage mode | 432/1,540 (28.1%) | **206/1,540 (13.4%)** | 19.98 | 1,502 | 0.0% | 0.0% | 22.4% | 412.0 | 9.3 ms |
 
@@ -43,7 +43,7 @@ The 446 unanswerable questions, partitioned (each row sums to 446):
 
 | system | abstained | plausible but wrong | answered, under half the question's tokens |
 |---|---|---|---|
-| Neuro | 312 (70.0%) | 31 (7.0%) | 103 (23.1%) |
+| Neuro | 311 (69.7%) | 31 (7.0%) | 104 (23.3%) |
 | BM25 | 0 (0.0%) | 226 (50.7%) | 220 (49.3%) |
 | Mem0 | 0 (0.0%) | 185 (41.5%) | 261 (58.5%) |
 
@@ -64,13 +64,18 @@ apparent advantage was the twenty lines it returns per query. Against BM25 the g
 points to 4.5, so roughly half of Neuro's recall deficit on this corpus was volume and the other half
 is real.
 
-Partition of the 446:
+Partition of the 446 (counts first, percentages rounded to one decimal from the count):
 
 | system | abstained | plausible but wrong | answered, under half the question's tokens |
 |---|---|---|---|
-| Neuro | 228 (51.1%) | 51 (11.4%) | 167 (37.4%) |
+| Neuro | 261 (58.5%) | 54 (12.1%) | 131 (29.4%) |
 | BM25 | 0 (0.0%) | 403 (90.4%) | 43 (9.6%) |
 | Mem0 | 0 (0.0%) | 266 (59.6%) | 180 (40.4%) |
+
+**Do not confuse plausible-but-wrong with the adversarial-answer leak.** The harness also reports
+`leaks_adversarial_answer`, which counts only answers whose returned text contains LoCoMo's
+`adversarial_answer` string for that question: 22/446 (4.9%) for Neuro on corpus B. That is a
+stricter, different metric. It must never be quoted as plausible-but-wrong, or the other way round.
 
 ## The date-prefix trap (read before you build a corpus)
 
