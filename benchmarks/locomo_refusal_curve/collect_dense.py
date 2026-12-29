@@ -1,15 +1,24 @@
+import os, sys
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+BENCH = HERE.parent
+REPO = BENCH.parent
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
+
 import json, re, sys, time
 from pathlib import Path
 import numpy as np
-sys.path.insert(0,'/tmp/neuro_main/benchmarks/locomo_fact_recall')
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
 import harness as H
 from sentence_transformers import SentenceTransformer
 
-DATA=Path('/tmp/neuro_main/benchmarks/locomo_fact_recall/data/locomo10.json')
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
 K=5
 d=json.load(open(DATA))
 model=SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2', device='cpu')
-OUT=Path('/workspace/neuro-bench/curve/dense.json')
+OUT=HERE/'dense.json'
 store=json.load(open(OUT)) if OUT.exists() else {}
 
 def lines_for(s):
