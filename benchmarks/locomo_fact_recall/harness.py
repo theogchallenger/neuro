@@ -20,6 +20,8 @@ Systems
   mem0    Mem0 OSS in storage mode (infer=False), local MiniLM-L6-v2 embeddings
 
 Metrics (one line each, the name in this file is the name in the README)
+  answer_containment_at_1              the same test on the top-1 returned line only; this is the
+                                       metric to compare systems that return different amounts of text
   answer_containment_at_5              every content token of the gold answer appears
                                        in the 5 returned lines
   false_abstention_on_answerable       answerable question, system returned nothing
@@ -28,6 +30,8 @@ Metrics (one line each, the name in this file is the name in the README)
                                        LoCoMo category 5, returned text contains the
                                        question's adversarial_answer
   tokens_per_query_mean                cl100k tokens of the returned text
+  lines_returned_mean / chars_returned_mean
+                                       how much text the system hands back; containment@5 rewards it
   latency_ms_p50                       wall clock per query
 
 Usage
@@ -244,6 +248,9 @@ def grade(qa_rows, results):
             "answerable": category != 5,
             "abstained": abstained,
             "answer_hit": answer_hit(qa["answer"], texts) if qa.get("answer") is not None else None,
+            "top1_hit": answer_hit(qa["answer"], texts[:1]) if qa.get("answer") is not None else None,
+            "n_lines": len(texts),
+            "n_chars": sum(len(t) for t in texts),
             "plausible_wrong": answer_hit(adversarial, texts) if adversarial else None,
             "bucket": unanswerable_bucket(qa, texts, abstained) if category == 5 else None,
             "overlap": round(question_overlap(qa["question"], texts), 3) if category == 5 else None,
@@ -265,6 +272,7 @@ def summarize(rows, system: str, sample: str):
         "answerable": len(answerable),
         "unanswerable": len(unanswerable),
         "answer_containment_at_5": pct(sum(1 for r in answerable if r["answer_hit"]), len(answerable)),
+        "answer_containment_at_1": pct(sum(1 for r in answerable if r["top1_hit"]), len(answerable)),
         "false_abstention_on_answerable": pct(sum(1 for r in answerable if r["abstained"]), len(answerable)),
         "abstention_on_unanswerable": pct(sum(1 for r in unanswerable if r["abstained"]), len(unanswerable)),
         "plausible_wrong_answer_on_unanswerable": pct(
@@ -274,6 +282,8 @@ def summarize(rows, system: str, sample: str):
             for b in ("abstained", "plausible_wrong", "irrelevant_wrong")
         },
         "tokens_per_query_mean": round(sum(r["tokens"] for r in rows) / len(rows), 1),
+        "lines_returned_mean": round(sum(r["n_lines"] for r in rows) / len(rows), 2),
+        "chars_returned_mean": round(sum(r["n_chars"] for r in rows) / len(rows), 1),
         "latency_ms_p50": round(statistics.median(ms), 2),
     }
 
