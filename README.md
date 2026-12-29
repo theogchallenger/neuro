@@ -210,6 +210,8 @@ This is a smoke test, not a benchmark. Thirty hand-built cases on toy facts, whe
 | **False-Abstain Rate (Valid Paraphrases)** | — | **`3/22` (`13.6%`)** |
 | **Avg Recall Latency (`0` LLM tokens)** | `0.13 ms` | **`3.00 ms`** |
 
+These eight cases test subject-absence rejection: seven ask about a subject stored under a different attribute, one about a subject absent entirely. None tests near-miss rejection, where a closely related value is stored instead - the staging port asked about the production port. This figure must not be quoted as zero hallucination.
+
 Latency here was measured on the machine that produced the original run, and it does not travel: a second run on different hardware gave `0.19 ms` for BM25 and `4.89 ms` for Neuro against the `0.13` and `3.00` above, with every accuracy figure reproducing exactly. Treat these as wall-clock observations from one machine, not as a portable result.
 
 ### 3. Multi-Turn Prompt-Cache Reuse (`prompt_cache_benchmark.py`)
