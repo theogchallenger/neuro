@@ -200,7 +200,6 @@ Measured with `million_row_benchmark.py` (in the repository) on one CPU-only mac
 
 This is a smoke test, not a benchmark. Thirty hand-built cases on toy facts, where the question usually reuses the wording of the stored line, against 10,000 distractor lines. It exists to catch regressions in the scoring path within seconds, and it is not evidence about real use. The LoCoMo evaluation above is the real one, and on it Neuro is last of the systems measured.
 
-
 | Metric | **Plain SQLite BM25 (top-5)** | **Neuro (`v0.3.0`)** |
 | :--- | :--- | :--- |
 | **Overall Accuracy (30 cases)** | `13/30` (`43.3%`) | **`27/30` (`90.0%`)** |
@@ -212,7 +211,7 @@ This is a smoke test, not a benchmark. Thirty hand-built cases on toy facts, whe
 
 These eight cases test subject-absence rejection: seven ask about a subject stored under a different attribute, one about a subject absent entirely. None tests near-miss rejection, where a closely related value is stored instead - the staging port asked about the production port. This figure must not be quoted as zero hallucination.
 
-Latency here was measured on the machine that produced the original run, and it does not travel: a second run on different hardware gave `0.19 ms` for BM25 and `4.89 ms` for Neuro against the `0.13` and `3.00` above, with every accuracy figure reproducing exactly. Treat these as wall-clock observations from one machine, not as a portable result.
+Latency in this table is wall-clock on the machine that produced the run. Accuracy figures reproduce exactly on other hardware; latency does not, so treat it as one machine's observation rather than a portable result.
 
 ### 3. Multi-Turn Prompt-Cache Reuse (`prompt_cache_benchmark.py`)
 - **System-prompt injection** (mutates prefix on updates): `29.8%` prefix cache hit rate.
