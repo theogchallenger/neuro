@@ -4,6 +4,14 @@ All 10 of 10 LoCoMo-10 conversations, 1,540 answerable + 446 unanswerable questi
 Two corpora, same harness, same questions, top_k=5, CPU only, no API keys, no LLM judge.
 Grading is deterministic token containment, so every number here is a lower bound.
 
+**Which statistic each number is.** Every rate in this file is *pooled over questions*: the
+numerator and denominator are summed across all ten conversations, so a conversation with more
+questions carries more weight. Where a per-conversation figure appears, it is labelled and carries
+its own n. The two conventions differ and both are defensible, which is why they are never mixed:
+plausible-but-wrong on corpus B is 54/446 = 12.1% pooled, and 12.3% with a standard deviation of
+7.2 as an unweighted mean across the ten conversations. Quote the pooled figure unless the label
+says otherwise.
+
 ## The finding
 
 **How often Neuro refuses depends on how the memories are written, not on how many there are and
@@ -39,7 +47,7 @@ become 3,385 episodes inside Neuro, which splits compound sentences.
 
 | system | answer containment@5 | false abstention | abstains on unanswerable | leaks adversarial answer | tokens/query | latency p50 |
 |---|---|---|---|---|---|---|
-| **Neuro, main at 6cd53c6** | **189/1,540 (12.3%)** | **500/1,540 (32.5%)** | **261/446 (58.5%)** | **22/446 (4.9%)** | 28.2 | 15.8 ms |
+| **Neuro, main at 23e33fb** | **189/1,540 (12.3%)** | **500/1,540 (32.5%)** | **261/446 (58.5%)** | **22/446 (4.9%)** | 28.2 | 15.8 ms |
 | SQLite FTS5 BM25 | 351/1,540 (22.8%) | 0 (0.0%) | 0 (0.0%) | 193/446 (43.3%) | 89.0 | 0.18 ms |
 | Mem0 OSS 2.2.1 storage mode | 555/1,540 (36.0%) | 0 (0.0%) | 0 (0.0%) | 156/446 (35.0%) | 337.4 | 10.3 ms |
 The Mem0 row was measured on 0.3.0 and has not been re-run on current main: its local mode
@@ -53,6 +61,11 @@ Partition of the 446:
 | Neuro | 261 (58.5%) | 54 (12.1%) | 131 (29.4%) |
 | BM25 | 0 (0.0%) | 403 (90.4%) | 43 (9.6%) |
 | Mem0 | 0 (0.0%) | 266 (59.6%) | 180 (40.4%) |
+
+**Do not confuse plausible-but-wrong with the adversarial-answer leak.** The harness also reports
+`leaks_adversarial_answer`, which counts only answers whose returned text contains LoCoMo's
+`adversarial_answer` string for that question: 22/446 (4.9%) for Neuro on corpus B. That is a
+stricter, different metric. It must never be quoted as plausible-but-wrong, or the other way round.
 
 ## The date-prefix trap (read before you build a corpus)
 
