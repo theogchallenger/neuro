@@ -1,15 +1,15 @@
 """MiniLM top-5 candidates + Neuro's recall gate on top. Same questions, corpus B."""
 import json, sys, time, tempfile
 from pathlib import Path
-sys.path.insert(0,'/tmp/neuro_main/benchmarks/locomo_fact_recall')
-sys.path.insert(0,'/tmp/neuro_main')
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
 import harness as H
 from brain_memory.mcp_server import PersistentNeuroMCP
 
 K=5
-dense=json.load(open('/workspace/neuro-bench/curve/dense.json'))
+dense=json.load(open(HERE/'dense.json'))
 ids=sys.argv[1:]
-out_path=Path('/workspace/neuro-bench/curve/gate.json')
+out_path=HERE/'gate.json'
 store=json.load(open(out_path)) if out_path.exists() else {}
 t0=time.time()
 for sid in ids:
@@ -28,3 +28,12 @@ for sid in ids:
     store[sid]=rows
     print('gate',sid,len(rows),round(time.time()-t0,1),flush=True)
     json.dump(store,open(out_path,'w'))
+
+import os, sys
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+BENCH = HERE.parent
+REPO = BENCH.parent
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
