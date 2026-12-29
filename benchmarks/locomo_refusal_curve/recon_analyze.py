@@ -1,8 +1,17 @@
+import os, sys
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+BENCH = HERE.parent
+REPO = BENCH.parent
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
+sys.path.insert(0, str(REPO))
+DATA = BENCH / "locomo_fact_recall" / "data" / "locomo10.json"
+
 import json, sys, collections
 import numpy as np
-sys.path.insert(0,'/tmp/neuro_main/benchmarks/locomo_fact_recall')
+sys.path.insert(0, str(BENCH / "locomo_fact_recall"))
 import harness as H
-B='/workspace/neuro-bench/curve/'
+B=str(HERE)+'/'
 recon=json.load(open(B+'recon.json')); neuro=json.load(open(B+'neuro.json'))
 
 def auc(pos,neg):
