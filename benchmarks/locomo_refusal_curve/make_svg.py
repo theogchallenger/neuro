@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
 """Figure 1, drawn from results.csv only. No plotting library."""
 import csv
 from collections import defaultdict
@@ -7,7 +10,7 @@ Y=lambda p: T+(H-T-B)*(1-p/100.0)
 COL={'neuro':'#1a1a1a','gate':'#0b6e4f','dense':'#b45309','bm25':'#9d174d'}
 LAB={'neuro':'Neuro (native, own retriever)','gate':'MiniLM candidates + Neuro gate',
      'dense':'MiniLM + score threshold','bm25':'BM25 + score threshold'}
-rows=list(csv.DictReader(open('/workspace/neuro-bench/curve/results.csv')))
+rows=list(csv.DictReader(open(HERE/'results.csv')))
 grid=defaultdict(list); dot={}
 for r in rows:
     if r['abstain']=='': continue
@@ -41,5 +44,5 @@ o.append(f'<text x="{W-R+18}" y="{T+20+4*22+14}" font-size="10" fill="#555">dot 
 o.append(f'<text x="{W-R+18}" y="{T+20+4*22+28}" font-size="10" fill="#555">reachable, otherwise native floor</text>')
 o.append(f'<text x="{W-R+18}" y="{T+20+4*22+42}" font-size="10" fill="#555">curves: 5-point threshold sweep</text>')
 o.append('</svg>')
-open('/workspace/neuro-bench/curve/figure1.svg','w').write("\n".join(o))
+open(HERE/'figure1.svg','w').write("\n".join(o))
 print("ok", dot)
