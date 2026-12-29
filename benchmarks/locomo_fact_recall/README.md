@@ -32,12 +32,18 @@ store a fact after a conversation: `[03 August 2023] Calvin took his Ferrari for
 
 | system | containment@5 | **containment@1** | lines | chars | false abstention | abstains on unanswerable | leaks adversarial | tokens/query | p50 |
 |---|---|---|---|---|---|---|---|---|---|
-| **Neuro (main 23e33fb)** | 181/1,540 (11.8%) | **144/1,540 (9.4%)** | 1.27 | 95 | 47.3% | 69.7% | 4.0% | 26.3 | 8.8 ms |
+| **Neuro (main 72d137f)** | 181/1,540 (11.8%) | **144/1,540 (9.4%)** | 1.27 | 94.8 | 47.3% | 69.7% | 3.8% | 24.2 | 11.5 ms |
 | SQLite FTS5 BM25 | 288/1,540 (18.7%) | **174/1,540 (11.3%)** | 4.99 | 381 | 0.0% | 0.0% | 20.0% | 104.4 | 0.08 ms |
 | Mem0 OSS 2.2.1 storage mode | 432/1,540 (28.1%) | **206/1,540 (13.4%)** | 19.98 | 1,502 | 0.0% | 0.0% | 22.4% | 412.0 | 9.3 ms |
 
 On 0.3.0 the Neuro row read 177/1,540 (11.5%) containment@5; main gives 11.8% because of the
 speaker-prefix supersession fix. 11.5% stays as the 0.3.0 history row.
+
+The Neuro row above is measured at 72d137f with `harness.py --system neuro --all`, and that run is
+committed as `runs/2026-12-29-72d137f.json` (both corpora, pooled and per sample). Its cells read 47.1% / 4.0% / 26.3 tokens in
+the 23e33fb copy of this file; the engine changed after that row was written (question framing is
+stripped before scoring), so the same 181 and 144 questions now cost 24.2 tokens each and the same
+partition reads 311 / 31 / 104. Re-run it rather than quoting either version from memory.
 
 The 446 unanswerable questions, partitioned (each row sums to 446):
 
@@ -69,7 +75,7 @@ Partition of the 446 (counts first, percentages rounded to one decimal from the 
 | system | abstained | plausible but wrong | answered, under half the question's tokens |
 |---|---|---|---|
 | Neuro | 261 (58.5%) | 54 (12.1%) | 131 (29.4%) |
-| BM25 | 0 (0.0%) | 403 (90.4%) | 43 (9.6%) |
+| BM25 | 0 (0.0%) | 411 (92.2%) | 35 (7.8%) |
 | Mem0 | 0 (0.0%) | 266 (59.6%) | 180 (40.4%) |
 
 **Do not confuse plausible-but-wrong with the adversarial-answer leak.** The harness also reports
