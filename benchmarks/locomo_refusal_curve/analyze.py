@@ -46,9 +46,13 @@ def evaluate(rows,t,neg):
         if H.answer_hit(rows[i].get('adv'), rows[i]['texts']): ad+=1; pl+=1
         elif H.question_overlap(rows[i]['q'], rows[i]['texts'])>=0.5: pl+=1
     con=sum(1 for i in an if (not ab[i]) and H.answer_hit(rows[i].get('answer'), rows[i]['texts']))
+    top1=sum(1 for i in an if (not ab[i]) and H.answer_hit(rows[i].get('answer'), rows[i]['texts'][:1]))
+    lines=sum(len(rows[i]['texts']) for i in an)/len(an) if an else 0.0
+    chars=sum(sum(len(t) for t in rows[i]['texts']) for i in an)/len(an) if an else 0.0
     a=pct(sum(ab[i] for i in un),len(un)); c=pct(con,len(an)); p=pct(pl,len(un))
     return dict(abstain=a, plausible=p, adv=pct(ad,len(un)), containment=c,
                 false_abstain=pct(sum(ab[i] for i in an),len(an)),
+                containment_at_1=pct(top1,len(an)), lines_mean=round(lines,2), chars_mean=round(chars,1),
                 tokens=round(sum(H.ntokens("\n".join(r['texts'])) for r in rows)/len(rows),1))
 
 def exact_threshold(rows,target,neg):
@@ -91,7 +95,7 @@ for arm,sysname,fname in ARMS:
                                  **{k:round(v,1) for k,v in mm.items()}))
 
 cols=['arm','system','matching','target','abstain','plausible','adv','containment',
-      'false_abstain','tokens']
+      'containment_at_1','false_abstain','lines_mean','chars_mean','tokens']
 with open(BASE+'results.csv','w',newline='') as f:
     w=csv.DictWriter(f,fieldnames=cols); w.writeheader()
     for r in rows_out: w.writerow({k:r.get(k,'') for k in cols})
