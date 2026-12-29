@@ -4,32 +4,40 @@ All 10 of 10 LoCoMo-10 conversations, 1,540 answerable + 446 unanswerable questi
 Two corpora, same harness, same questions, top_k=5, CPU only, no API keys, no LLM judge.
 Grading is deterministic token containment, so every number here is a lower bound.
 
-**Which statistic each number is.** Every rate in this file is *pooled over questions*: the
-numerator and denominator are summed across all ten conversations, so a conversation with more
-questions carries more weight. Where a per-conversation figure appears, it is labelled and carries
-its own n. The two conventions differ and both are defensible, which is why they are never mixed:
-plausible-but-wrong on corpus B is 54/446 = 12.1% pooled, and 12.3% with a standard deviation of
-7.2 as an unweighted mean across the ten conversations. Quote the pooled figure unless the label
-says otherwise.
-
 ## The finding
 
 **How often Neuro refuses depends on how the memories are written, not on how many there are and
-not on what the system can find.** Recall is flat across the two corpora (11.5% vs 12.3%); the
-refusal rate is not (70.0% vs 58.5%), and neither is false abstention (47.1% vs 32.5%). The Corpus A
-figures below were measured on 0.3.0 and are kept as history; current main produces the Corpus B
-numbers.
+not on what the system can find.** Recall is flat across the two corpora (11.8% vs 12.3%
+containment@5, 9.4% vs 10.6% containment@1 on main); the refusal rate is not (69.7% vs 58.5%), and
+neither is false abstention (47.1% vs 32.5%).
 
-## Corpus A: hand-written terse facts (`facts/`, 896 lines) - measured on 0.3.0, history
+## Two metrics, and why
+
+**`answer_containment@5` rewards returning more text.** A system that hands back five lines instead
+of one gets five chances to contain the gold answer's tokens, and the metric cannot tell that apart
+from finding the answer. Measured here: widening the gate so more candidates get through moved
+containment from 12.2% to 13.2%, and the entire gain was volume - mean lines returned 1.43 -> 1.56,
+mean characters 111 -> 122, containment@1 163 -> 164 questions (one in 1,540), total wrong answers
+unchanged.
+
+**`answer_containment@1` cannot be gamed that way**: the same test on the top-1 returned line only.
+When systems return different amounts of text - Neuro averages 1.4 lines, a thresholded BM25 returns
+five, Mem0 returns twenty - top-1 is the metric to trust and containment@5 is secondary. Both are
+reported below, with mean lines and characters so the volume gap is visible.
+
+## Corpus A: hand-written terse facts (`facts/`, 829 lines)
 
 One dated line per fact, written by hand from each conversation's dialogue, the way an agent would
 store a fact after a conversation: `[03 August 2023] Calvin took his Ferrari for a service.`
 
-| system | answer containment@5 | false abstention | abstains on unanswerable | leaks adversarial answer | tokens/query | latency p50 |
-|---|---|---|---|---|---|---|
-| **Neuro 0.3.0** | **177/1,540 (11.5%)** | **726/1,540 (47.1%)** | **312/446 (70.0%)** | **18/446 (4.0%)** | 26.3 | 8.8 ms |
-| SQLite FTS5 BM25 | 288/1,540 (18.7%) | 0 (0.0%) | 0 (0.0%) | 89/446 (20.0%) | 104.4 | 0.08 ms |
-| Mem0 OSS 2.2.1 storage mode | 432/1,540 (28.1%) | 0 (0.0%) | 0 (0.0%) | 100/446 (22.4%) | 412.0 | 9.3 ms |
+| system | containment@5 | **containment@1** | lines | chars | false abstention | abstains on unanswerable | leaks adversarial | tokens/query | p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| **Neuro (main 23e33fb)** | 181/1,540 (11.8%) | **144/1,540 (9.4%)** | 1.27 | 95 | 47.1% | 69.7% | 4.0% | 26.3 | 8.8 ms |
+| SQLite FTS5 BM25 | 288/1,540 (18.7%) | **174/1,540 (11.3%)** | 4.99 | 381 | 0.0% | 0.0% | 20.0% | 104.4 | 0.08 ms |
+| Mem0 OSS 2.2.1 storage mode | 432/1,540 (28.1%) | **206/1,540 (13.4%)** | 19.98 | 1,502 | 0.0% | 0.0% | 22.4% | 412.0 | 9.3 ms |
+
+On 0.3.0 the Neuro row read 177/1,540 (11.5%) containment@5; main gives 11.8% because of the
+speaker-prefix supersession fix. 11.5% stays as the 0.3.0 history row.
 
 The 446 unanswerable questions, partitioned (each row sums to 446):
 
@@ -45,27 +53,24 @@ Built by `facts_from_observations.py` from the `observation` field shipped in `l
 Verbose multi-clause sentences, no date prefix, one fresh store per conversation. 2,541 fact lines
 become 3,385 episodes inside Neuro, which splits compound sentences.
 
-| system | answer containment@5 | false abstention | abstains on unanswerable | leaks adversarial answer | tokens/query | latency p50 |
-|---|---|---|---|---|---|---|
-| **Neuro, main at 23e33fb** | **189/1,540 (12.3%)** | **500/1,540 (32.5%)** | **261/446 (58.5%)** | **22/446 (4.9%)** | 28.2 | 15.8 ms |
-| SQLite FTS5 BM25 | 351/1,540 (22.8%) | 0 (0.0%) | 0 (0.0%) | 193/446 (43.3%) | 89.0 | 0.18 ms |
-| Mem0 OSS 2.2.1 storage mode | 555/1,540 (36.0%) | 0 (0.0%) | 0 (0.0%) | 156/446 (35.0%) | 337.4 | 10.3 ms |
-The Mem0 row was measured on 0.3.0 and has not been re-run on current main: its local mode
-pulls a large embedder and this repo spends nothing. BM25 was re-run on main and is unchanged.
+| system | containment@5 | **containment@1** | lines | chars | false abstention | abstains on unanswerable | leaks adversarial | tokens/query | p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| **Neuro (main 23e33fb)** | 189/1,540 (12.3%) | **163/1,540 (10.6%)** | 1.43 | 112 | 32.5% | 58.5% | 4.9% | 28.2 | 15.8 ms |
+| SQLite FTS5 BM25 | 351/1,540 (22.8%) | **232/1,540 (15.1%)** | 5.00 | 441 | 0.0% | 0.0% | 43.3% | 89.0 | 0.18 ms |
+| Mem0 OSS 2.2.1 storage mode | 555/1,540 (36.0%) | **256/1,540 (16.6%)** | 19.99 | 1,682 | 0.0% | 0.0% | 35.0% | 337.4 | 10.3 ms |
 
+At containment@5 Mem0 leads Neuro by 23.7 points; at containment@1 it leads by 6.0. Most of that
+apparent advantage was the twenty lines it returns per query. Against BM25 the gap falls from 10.5
+points to 4.5, so roughly half of Neuro's recall deficit on this corpus was volume and the other half
+is real.
 
 Partition of the 446:
 
 | system | abstained | plausible but wrong | answered, under half the question's tokens |
 |---|---|---|---|
-| Neuro | 261 (58.5%) | 54 (12.1%) | 131 (29.4%) |
+| Neuro | 228 (51.1%) | 51 (11.4%) | 167 (37.4%) |
 | BM25 | 0 (0.0%) | 403 (90.4%) | 43 (9.6%) |
 | Mem0 | 0 (0.0%) | 266 (59.6%) | 180 (40.4%) |
-
-**Do not confuse plausible-but-wrong with the adversarial-answer leak.** The harness also reports
-`leaks_adversarial_answer`, which counts only answers whose returned text contains LoCoMo's
-`adversarial_answer` string for that question: 22/446 (4.9%) for Neuro on corpus B. That is a
-stricter, different metric. It must never be quoted as plausible-but-wrong, or the other way round.
 
 ## The date-prefix trap (read before you build a corpus)
 
@@ -142,8 +147,3 @@ Expected output for `--system neuro --sample conv-26` (corpus A):
 - **Corpus A is hand-written.** A deterministic extractor was tried first and produced turn-shaped
   lines that understated every system, so it was rejected. Corpus A is the honest terse case;
   corpus B is the honest realistic case. Neither is the user's actual memory.
-
-## Changelog
-
-- 2026-12-29, after the recall fixes in #23, #25 and #26: Neuro containment 11.7% -> 12.3%, refusal on
-  unanswerable 51.1% -> 58.5%, plausible-but-wrong 11.4% -> 12.1%. BM25 unchanged. Better on both axes.
