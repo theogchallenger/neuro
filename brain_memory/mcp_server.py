@@ -717,6 +717,44 @@ class PersistentNeuroMCP:
             kept = _collect(allow_neocortex=True)
         return kept
 
+    @staticmethod
+    def _slot_qualifier_conflict(query: str, hit_text: str, q_words: List[str], entities: set[str]) -> Optional[str]:
+        """The query's one missing word, when a memory has a different value in that slot.
+
+        A near-miss is a memory that answers a different version of the question: the store
+        holds the staging database port and the question asks for the production one. Every
+        other word of the question is in the memory, so a vocabulary-overlap guard calls it a
+        match and answers with the wrong environment's value.
+
+        Returns the missing qualifier when exactly one content word of the query is absent from
+        the memory, that word sits immediately in front of a noun the memory does contain, and
+        the memory carries a different word in front of that same noun. "production database"
+        against a stored "staging database" is that shape; "Atul's city office" against
+        "Bangalore office" is not, because the question is missing more than one word and the
+        two memories answer different questions rather than the same one.
+        """
+        hit_words = re.findall(r"[a-z0-9]{2,}", (hit_text or "").lower())
+        hit_set = set(hit_words)
+        missing = [w for w in q_words if w not in hit_set and not any(w in h for h in hit_set)]
+        if len(missing) != 1:
+            return None
+        qualifier = missing[0]
+        for a, b in zip(q_words, q_words[1:]):
+            if a != qualifier or b not in hit_set:
+                continue
+            for i in range(len(hit_words) - 1):
+                x, y = hit_words[i], hit_words[i + 1]
+                if (
+                    y == b
+                    and x != qualifier
+                    and x not in q_words
+                    and x not in entities
+                    and x not in _STOP_WORDS
+                    and len(x) >= 3
+                ):
+                    return qualifier
+        return None
+
     def recall(self, query: str, top_k: int = 12) -> Dict[str, Any]:
         t0 = time.perf_counter()
         if not isinstance(query, str):
@@ -800,6 +838,17 @@ class PersistentNeuroMCP:
                 kept = self._filter_neural_hits(
                     search_q, raw_hits, entities, is_broad, q_sem_tags, min_mv=self.abstain_mv, top_k=top_k
                 )
+                if kept:
+                    # A near-miss answers a different version of the question (staging port for
+                    # the production port). Drop those hits rather than answering with them.
+                    q_words_nm = [
+                        w for w in re.findall(r"[a-z0-9]{2,}", search_q.lower())
+                        if w not in _STOP_WORDS and w not in entities
+                    ]
+                    kept = [
+                        h for h in kept
+                        if self._slot_qualifier_conflict(search_q, str(h["text"]), q_words_nm, entities) is None
+                    ]
                 if kept and not self._has_negation(query):
                     aff = [h for h in kept if not self._has_negation(h["text"])]
                     if aff:
