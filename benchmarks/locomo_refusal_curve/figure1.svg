@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520" font-family="Helvetica,Arial,sans-serif">
+<rect width="900" height="520" fill="white"/>
+<line x1="70" y1="460.0" x2="630" y2="460.0" stroke="#e5e5e5"/>
+<text x="62" y="464.0" font-size="11" text-anchor="end" fill="#555">0%</text>
+<line x1="70" y1="376.0" x2="630" y2="376.0" stroke="#e5e5e5"/>
+<text x="62" y="380.0" font-size="11" text-anchor="end" fill="#555">20%</text>
+<line x1="70" y1="292.0" x2="630" y2="292.0" stroke="#e5e5e5"/>
+<text x="62" y="296.0" font-size="11" text-anchor="end" fill="#555">40%</text>
+<line x1="70" y1="208.0" x2="630" y2="208.0" stroke="#e5e5e5"/>
+<text x="62" y="212.0" font-size="11" text-anchor="end" fill="#555">60%</text>
+<line x1="70" y1="124.0" x2="630" y2="124.0" stroke="#e5e5e5"/>
+<text x="62" y="128.0" font-size="11" text-anchor="end" fill="#555">80%</text>
+<line x1="70" y1="40.0" x2="630" y2="40.0" stroke="#e5e5e5"/>
+<text x="62" y="44.0" font-size="11" text-anchor="end" fill="#555">100%</text>
+<line x1="70.0" y1="40" x2="70.0" y2="460" stroke="#e5e5e5"/>
+<text x="70.0" y="478" font-size="11" text-anchor="middle" fill="#555">0%</text>
+<line x1="182.0" y1="40" x2="182.0" y2="460" stroke="#e5e5e5"/>
+<text x="182.0" y="478" font-size="11" text-anchor="middle" fill="#555">20%</text>
+<line x1="294.0" y1="40" x2="294.0" y2="460" stroke="#e5e5e5"/>
+<text x="294.0" y="478" font-size="11" text-anchor="middle" fill="#555">40%</text>
+<line x1="406.0" y1="40" x2="406.0" y2="460" stroke="#e5e5e5"/>
+<text x="406.0" y="478" font-size="11" text-anchor="middle" fill="#555">60%</text>
+<line x1="518.0" y1="40" x2="518.0" y2="460" stroke="#e5e5e5"/>
+<text x="518.0" y="478" font-size="11" text-anchor="middle" fill="#555">80%</text>
+<line x1="630.0" y1="40" x2="630.0" y2="460" stroke="#e5e5e5"/>
+<text x="630.0" y="478" font-size="11" text-anchor="middle" fill="#555">100%</text>
+<line x1="70" y1="460" x2="630" y2="460" stroke="#333"/>
+<line x1="70" y1="40" x2="70" y2="460" stroke="#333"/>
+<text x="350" y="506" font-size="13" text-anchor="middle">abstention on unanswerable questions (%)</text>
+<text x="18" y="250" font-size="13" text-anchor="middle" transform="rotate(-90 18 250)">plausible-but-wrong on unanswerable (%)</text>
+<text x="70" y="24" font-size="14" font-weight="bold">Refusal quality at matched refusal rates: LoCoMo corpus B, 446 unanswerable / 1,540 answerable</text>
+<path d="M444.1,413.0 L455.3,413.0 L468.2,417.6 L479.4,417.6 L490.6,419.7 L501.8,423.5 L513.0,426.0 L525.8,428.9 L537.0,433.5 L548.2,436.5 L559.4,437.3 L571.2,439.4 L583.5,443.2 L594.7,445.7 L605.9,448.7 L617.7,453.3" fill="none" stroke="#1a1a1a" stroke-width="2.2"/>
+<circle cx="397.6" cy="409.2" r="4.5" fill="#1a1a1a"/>
+<path d="M457.0,428.9 L474.3,429.8 L485.5,429.8 L495.6,430.6 L505.7,431.9 L515.8,432.7 L525.8,435.6 L537.0,438.2 L547.1,440.3 L557.2,441.1 L566.2,441.1 L577.4,443.2 L588.6,445.7 L598.6,447.0 L608.7,451.6 L618.8,453.3" fill="none" stroke="#0b6e4f" stroke-width="2.2"/>
+<circle cx="422.8" cy="428.1" r="4.5" fill="#0b6e4f"/>
+<path d="M182.0,331.9 L210.6,341.1 L238.0,347.9 L266.0,353.7 L293.4,358.4 L322.6,365.1 L350.0,377.3 L377.4,381.9 L405.4,390.3 L434.0,397.0 L462.0,404.6 L489.4,415.9 L516.9,425.1 L546.0,431.9 L573.4,440.3 L600.9,448.7" fill="none" stroke="#b45309" stroke-width="2.2"/>
+<circle cx="397.6" cy="387.3" r="4.5" fill="#b45309"/>
+<path d="M182.0,140.0 L210.6,159.7 L238.0,177.3 L266.0,196.2 L293.4,216.0 L322.6,237.8 L350.0,254.6 L377.4,273.5 L405.4,293.3 L434.0,315.1 L462.0,335.7 L489.4,355.4 L516.9,376.0 L546.0,397.8 L573.4,417.6 L600.9,438.2" fill="none" stroke="#9d174d" stroke-width="2.2"/>
+<circle cx="397.6" cy="287.8" r="4.5" fill="#9d174d"/>
+<line x1="648" y1="56" x2="674" y2="56" stroke="#1a1a1a" stroke-width="2.6"/>
+<text x="680" y="60" font-size="11">Neuro (native, own retriever)</text>
+<line x1="648" y1="78" x2="674" y2="78" stroke="#0b6e4f" stroke-width="2.6"/>
+<text x="680" y="82" font-size="11">MiniLM candidates + Neuro gate</text>
+<line x1="648" y1="100" x2="674" y2="100" stroke="#b45309" stroke-width="2.6"/>
+<text x="680" y="104" font-size="11">MiniLM + score threshold</text>
+<line x1="648" y1="122" x2="674" y2="122" stroke="#9d174d" stroke-width="2.6"/>
+<text x="680" y="126" font-size="11">BM25 + score threshold</text>
+<text x="648" y="162" font-size="10" fill="#555">dot = exact 58.5% refusal where</text>
+<text x="648" y="176" font-size="10" fill="#555">reachable, otherwise native floor</text>
+<text x="648" y="190" font-size="10" fill="#555">curves: 5-point threshold sweep</text>
+</svg>

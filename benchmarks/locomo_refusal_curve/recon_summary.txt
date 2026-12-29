@@ -1,0 +1,19 @@
+questions 1986 answerable 1540 unanswerable 446
+
+AUC (answerable vs unanswerable):
+  gate score_mv        0.697
+  MiniLM cosine        0.781
+  reconstruction error 0.749
+
+reconstruction signal alone, 58.5% refusal on unanswerable:
+  plausible-wrong 19.5%  containment 21.9%  false abstention 24.5%
+
+DISAGREEMENTS at the gate's native decision:
+  gate refuses / recon answers: 357 questions; answerable among them 270, recon got 93 right (gate wrong to refuse); unanswerable among them 87, 41 plausible-wrong (recon wrong to answer)
+  gate answers / recon refuses: 234 questions; answerable among them 147, gate got 42 right (recon wrong to refuse); unanswerable among them 87, 31 plausible-wrong (recon right to refuse)
+
+OVERRIDE CURVE (gate refuses -> recon may answer when recon_err is below a quantile of all questions):
+  recon_err below p10 (n= 19): recovers  6 correct (+0.4 pts containment), adds  0 plausible-wrong (+0.0 pts)
+  recon_err below p20 (n= 49): recovers 18 correct (+1.2 pts containment), adds  4 plausible-wrong (+0.9 pts)
+  recon_err below p30 (n= 84): recovers 28 correct (+1.8 pts containment), adds  6 plausible-wrong (+1.3 pts)
+  recon_err below p40 (n=142): recovers 41 correct (+2.7 pts containment), adds 11 plausible-wrong (+2.5 pts)
