@@ -19,6 +19,13 @@ Everything below is the detail behind those sentences. All of it runs on corpus 
 observation memories, 2,541 lines), all 10 conversations, 1,986 questions (1,540 answerable, 446
 unanswerable), top_k=5, and the same deterministic grading as `../locomo_fact_recall/`.
 
+**Build, at the point of use.** Every number in this file is measured at **72d137f**, the build before
+the 0.3.6 matching fixes, unless the line says otherwise; the run file behind the corpus-B cells is
+`../locomo_fact_recall/runs/2026-12-29-72d137f.json`. At the current build (**c2b3659**) Neuro's native
+refusal is **61.4%**, so the 58.5% matched target this file is built on is **unreachable at the shipped
+build**. The re-collected Neuro row at c2b3659 is under the headline table. Nothing here describes the
+shipped system unless it says c2b3659.
+
 ## Definitions
 
 - **abstain** - the system returned nothing for the question.
@@ -32,8 +39,14 @@ unanswerable), top_k=5, and the same deterministic grading as `../locomo_fact_re
 
 ## results.csv is the single source of truth
 
-Every number in the figure and in the paper's tables comes from `results.csv`. No document quotes a
-number that is not in that file. Two matchings, both in the file, column `matching`:
+Every matched and ablation cell in the figure and in the tables below comes from `results.csv`, and no
+document quotes such a number that is not in that file. Three figures are **not** in it: `results.csv`
+carries `arm,system,matching,target,abstain,plausible,adv,containment,false_abstain,tokens`, so
+`containment_at_1`, `lines_mean` and `chars_mean` are not columns there. Those come from the run file
+`../locomo_fact_recall/runs/2026-12-29-72d137f.json` (`corpus_B`), which is where the volume figures in
+the next section are read from. Either the CSV gains the three columns or the numbers keep citing the
+run file; until one of those happens, `results.csv` is the source of truth for the cells it holds and
+not for those three. Two matchings, both in the file, column `matching`:
 
 - `native` — the system with no added threshold. For Neuro and the gate this is the floor: the
   system's own internal refusal, which cannot be tuned away.
@@ -50,7 +63,7 @@ number that is not in that file. Two matchings, both in the file, column `matchi
 A target below a system's floor is written as empty cells, not as a made-up number. Neuro's floor is
 58.5%, the gate's is 63.0%.
 
-## Headline (exact matching at 58.5%, Neuro's native refusal)
+## Headline (exact matching at 58.5%, Neuro's native refusal at build 72d137f)
 
 | system | abstain | plausible-wrong | adversarial leak | containment | false abstention | correct/(correct+wrong) |
 |---|---|---|---|---|---|---|
@@ -59,18 +72,29 @@ A target below a system's floor is written as empty cells, not as a made-up numb
 | MiniLM + its own threshold | 58.5% | 17.3% | 9.0% | 23.3% | 19.5% | 57.5% |
 | BM25 + its own threshold | 58.5% | 41.0% | 23.8% | 12.3% | 68.0% | 23.0% |
 
+**At the current build (c2b3659).** Neuro's native refusal is 61.4%, so the table above cannot be
+reproduced at the shipped build: it is a 72d137f table. Neuro's row re-collected at c2b3659 in this
+pipeline (the same `collect.py neuro` and `analyze.py`, TRUTH's re-collect, BOARD T-020) is abstain
+61.4%, containment 12.2%, plausible-wrong 10.1%, adversarial leak 5.6%, false abstention 34.9%. The
+other three rows have not been re-collected at c2b3659, so do not read them as like-for-like against
+that row. Containment here is 12.2% rather than the 12.5% the harness reports for the same build and
+corpus: the two pipelines differ (109.1 against 101.4 characters per query), which is why every table
+names its pipeline.
+
 ## Volume, and why top-1 is the primary column
 
 `containment@5` rewards returning more text: five lines give five chances to carry the gold answer's
 tokens. The systems here return very different amounts - Neuro 1.4 lines / 112 characters, thresholded
-BM25 5 lines / 441 characters, Mem0 20 lines / 1,682 characters - so `results.csv` carries
-`containment_at_1`, `lines_mean` and `chars_mean` beside it, and **top-1 is the primary number** for
-any cross-system comparison. Where the two disagree about whether a change helped, the disagreement is
+BM25 5 lines / 441 characters, Mem0 20 lines / 1,682 characters - and those three volume figures are
+read from the run file `../locomo_fact_recall/runs/2026-12-29-72d137f.json`, not from `results.csv`,
+which has no `lines_mean` or `chars_mean` column (see above). **Top-1 is the primary number** for any
+cross-system comparison, and the harness side carries the volume columns
+(`../unified_grader/unified_table.csv`). Where the two disagree about whether a change helped, the disagreement is
 the finding.
 
 ## The bar
 
-**17.3%.** That is MiniLM cosine similarity at 58.5% refusal: a free, 90 MB, off-the-shelf encoder,
+**17.3%.** That is MiniLM cosine similarity at the 58.5% refusal target of build 72d137f: a free, 90 MB, off-the-shelf encoder,
 no training, no rules. Any neural mechanism in Neuro that cannot beat 17.3% plausible-wrong at
 matched refusal has not earned a place in the product, whatever its architecture. This number does
 not drift: if a future run produces a different figure for the same cell, the run is wrong, not the bar.
@@ -144,7 +168,7 @@ re-collect is not committed because of size (1.1 MB), so regenerate it with `col
 - Containment is token containment, not correctness, and an LLM judge was ruled out on cost. Every
   number here is a lower bound for every system.
 
-## Ablation arms (diagnostic)
+## Ablation arms (diagnostic, build 72d137f)
 
 All on corpus B, same 1,986 questions, same grading. `arm` column in `results.csv`.
 
