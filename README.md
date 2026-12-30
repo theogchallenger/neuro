@@ -26,6 +26,8 @@ One Python package, one SQLite file, CPU only, no API key, no account, nothing s
   <img alt="CPU only" src="https://img.shields.io/badge/CPU-only-lightgrey">
 </p>
 
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/theogchallenger/neuro)
+
 Try it in one command, before you configure anything:
 
 ```bash
