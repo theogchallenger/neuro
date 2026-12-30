@@ -194,8 +194,9 @@ python harness.py --system neuro --all --facts-dir obs        # corpus B, all 10
 python harness.py --system mem0 --all                         # needs: pip install mem0ai
 ```
 
-Requirements: Python 3.9+, `numpy` (Neuro's only dependency). `tiktoken` optional (token counts;
-falls back to chars/4). `mem0ai` only for `--system mem0`. Mem0 needs one process per conversation
+Requirements: Python 3.9+, `numpy` (Neuro's only dependency). `tiktoken` required for token
+counts (`harness.py` raises `RuntimeError` if missing; the `chars/4` fallback was removed so
+every row uses `cl100k_base`). `mem0ai` only for `--system mem0`. Mem0 needs one process per conversation
 or its local qdrant store collides with itself (`storage folder already accessed by another
 instance`); the harness does that per sample.
 
