@@ -37,6 +37,8 @@ never told. The first answer comes back with the line it matched; the second ret
 the line it nearly matched. A few seconds, no MCP client, no network, and a throwaway store that is
 deleted when it exits.
 
+![Terminal recording of neuro-mcp --demo: three facts saved about a fictional Kestrel project, the shipping-date question answered with the 14 March line at 6.80 mV, then a question about team size returning nothing with the closest line and why it was not returned](assets/neuro-demo.gif)
+
 Neuro is a local memory layer for AI agents, exposed as an MCP server. It stores
 facts, updates contradictions, and recalls on your CPU with zero LLM tokens, no
 embeddings and no API key.
