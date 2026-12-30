@@ -97,7 +97,7 @@ of this paragraph made the same point with a gate-widening run; that run has no 
 so the comparison is removed rather than restated.
 
 **`answer_containment@1` cannot be gamed that way**: the same test on the top-1 returned line only.
-When systems return different amounts of text - Neuro averages 1.4 lines, a thresholded BM25 returns
+When systems return different amounts of text - Neuro averages 1.14 lines, a thresholded BM25 returns
 five, Mem0 returns twenty - top-1 is the metric to trust and containment@5 is secondary. Both are
 reported below, with mean lines and characters so the volume gap is visible.
 
