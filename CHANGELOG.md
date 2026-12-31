@@ -4,6 +4,20 @@ Every entry here is backed by a file in this repository. Numbers come from
 `benchmarks/unified_grader/unified_table.csv` and the run files under
 `benchmarks/locomo_fact_recall/`.
 
+## 0.5.0
+
+### Added: Neuro v10 Split CA3/CA1 engine & `neuro-ui` real-time graph
+
+Adds `brain_memory/v10/` and the `neuro-ui` console script (`brain_memory.v10.server:main`):
+
+- **Zero regexes, zero hardcoded stopword/pronoun/verb lists, zero external NLP parsers, zero LLM tokens.**
+- **Persistent lifetime word familiarity** (`neuro_lifetime_full.json`: 150,227 unique turns, 70,215 words, word document-frequency counts only, 1.0 MB).
+- **Split CA3/CA1 retrieval & gate**: CA3 ranks dual memory packets (`[date_time] speaker: text` + linked raw turn) with BM25 length normalization, local DF, and fast prefix-3 morphology; CA1 gates strictly on the concise observation using continuous `imp^2 + imp^3` energy and lateral margin (`th=0.65`).
+- **Real-time full-screen graph (`neuro-ui`)**: stdlib HTTP + Server-Sent Events (`/api/stream`) so any external AI agent calling local Neuro lights up the live neural graph in real time, with click-to-inspect node cards and local JSONL logging (`~/.neuro/live_events.jsonl`).
+- **Measured on LoCoMo-10 (all 10 conversations, 1,540 answerable + 446 unanswerable traps, `th=0.65`)**: `AUC=0.765`, `g@1=46.7%`, `g@5=65.8%`, `cont@5=17.1%`, `cont@1=13.6%`, `abstain=85.7%`, `plaus_wrong=14.3%`, `leak=5.4%`, `p50=1.47 ms` (vs `c2b3659`: `12.5%` `@5`, `10.8%` `@1`, `61.4%` abstain, `17.0%` `plaus_wrong`, `6.1%` leak, `19.52 ms`).
+- **Known gap**: irregular verbs (`eat` vs `ate`) do not share a character prefix and are not yet resolved without a future self-supervised context-link layer.
+- Existing `neuro-mcp` server and all 137 prior tests remain unchanged; adds 6 new tests in `tests/test_neuro_v10.py` (143 total).
+
 ## 0.3.7
 
 ### Fixed: the package description carried two ratios from the previous build

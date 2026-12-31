@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neuro</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, #0d1320 0%, #04060a 100%);
+  }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #infoCard {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    max-width: 520px; width: calc(100vw - 44px);
+    background: rgba(12, 16, 24, 0.9); backdrop-filter: blur(12px);
+    border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px;
+    padding: 13px 16px; color: #e6ecf5; display: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  }
+  #infoCard .meta {
+    font-family: ui-monospace, Menlo, monospace; font-size: 10.5px;
+    color: #38bdf8; margin-bottom: 5px; display: flex; justify-content: space-between;
+  }
+  #infoCard .body { font-size: 13.5px; line-height: 1.45; }
+  #infoCard .anchors {
+    margin-top: 8px; display: flex; flex-wrap: wrap; gap: 5px;
+  }
+  #infoCard .chip {
+    font-family: ui-monospace, Menlo, monospace; font-size: 10px;
+    padding: 2px 7px; border-radius: 6px; color: #a5b4fc;
+    background: rgba(129, 140, 248, 0.12); border: 1px solid rgba(129, 140, 248, 0.3);
+  }
+</style>
+</head>
+<body>
+<canvas id="brainCanvas"></canvas>
+<div id="infoCard"></div>
+<script>
+let graphNodes = [];
+let graphEdges = [];
+let nodePos = {};
+let pulses = [];
+let highlight = { winnerPid: null, vetoPid: null, candPids: new Set(), conceptIds: new Set(), until: 0 };
+let dragNode = null;
+let dragMoved = false;
+let hoverNode = null;
+let selectedId = null;
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+function showInfo(n) {
+  const card = document.getElementById("infoCard");
+  if (!n) {
+    selectedId = null;
+    card.style.display = "none";
+    return;
+  }
+  selectedId = n.id;
+  if (n.type === "neuron") {
+    const chips = (n.anchors || []).map(a => `<span class="chip">${esc(a)}</span>`).join("");
+    card.style.borderColor = "rgba(56, 189, 248, 0.45)";
+    card.innerHTML = `
+      <div class="meta">
+        <span>NEURON #${n.pid}${n.speaker ? " · " + esc(n.speaker) : ""}</span>
+        <span>${esc(n.date_time || "order " + n.order)}</span>
+      </div>
+      <div class="body">${esc(n.raw)}</div>
+      ${chips ? `<div class="anchors">${chips}</div>` : ""}
+    `;
+  } else {
+    card.style.borderColor = "rgba(129, 140, 248, 0.45)";
+    card.innerHTML = `
+      <div class="meta" style="color:#818cf8;">
+        <span>ANCHOR HUB</span>
+        <span>imp ${n.imp}</span>
+      </div>
+      <div class="body"><b>${esc(n.label)}</b> — connected to ${n.degree} neuron(s)</div>
+    `;
+  }
+  card.style.display = "block";
+}
+
+const canvas = document.getElementById("brainCanvas");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function updateGraph(g) {
+  graphNodes = g.nodes || [];
+  graphEdges = g.edges || [];
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const valid = new Set(graphNodes.map(n => n.id));
+  for (const id of Object.keys(nodePos)) {
+    if (!valid.has(id)) delete nodePos[id];
+  }
+  for (const n of graphNodes) {
+    if (!nodePos[n.id]) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = n.type === "neuron" ? 60 + Math.random() * 140 : 120 + Math.random() * 180;
+      nodePos[n.id] = {
+        x: w / 2 + Math.cos(ang) * rad,
+        y: h / 2 + Math.sin(ang) * rad,
+        vx: 0, vy: 0,
+        r: n.type === "neuron" ? 10 : (4.5 + Math.min(8, (n.degree || 1) * 1.4)),
+      };
+    }
+  }
+}
+
+function spawnPulsesFrom(nodeId, color) {
+  for (const e of graphEdges) {
+    if (e.source === nodeId || e.target === nodeId) {
+      const from = e.source === nodeId ? e.source : e.target;
+      const to = e.source === nodeId ? e.target : e.source;
+      pulses.push({ from, to, t: 0, speed: 0.02 + Math.random() * 0.018, color });
+    }
+  }
+}
+
+function stepPhysics() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const cx = w / 2, cy = h / 2;
+
+  for (let i = 0; i < graphNodes.length; i++) {
+    const a = nodePos[graphNodes[i].id];
+    if (!a) continue;
+    for (let j = i + 1; j < graphNodes.length; j++) {
+      const b = nodePos[graphNodes[j].id];
+      if (!b) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
+      const rep = (dist < 110 ? 1500 : 520) / (dist * dist);
+      const fx = (dx / dist) * rep * 14;
+      const fy = (dy / dist) * rep * 14;
+      a.vx -= fx; a.vy -= fy;
+      b.vx += fx; b.vy += fy;
+    }
+    a.vx += (cx - a.x) * 0.0032;
+    a.vy += (cy - a.y) * 0.0032;
+  }
+
+  for (const e of graphEdges) {
+    const a = nodePos[e.source], b = nodePos[e.target];
+    if (!a || !b) continue;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
+    const target = e.type === "temporal" ? 165 : 105;
+    const k = e.type === "temporal" ? 0.0035 : 0.016;
+    const f = (dist - target) * k;
+    const fx = (dx / dist) * f, fy = (dy / dist) * f;
+    a.vx += fx; a.vy += fy;
+    b.vx -= fx; b.vy -= fy;
+  }
+
+  for (const n of graphNodes) {
+    const p = nodePos[n.id];
+    if (!p || dragNode === n.id) continue;
+    p.vx *= 0.86;
+    p.vy *= 0.86;
+    p.x = Math.max(28, Math.min(w - 28, p.x + p.vx));
+    p.y = Math.max(28, Math.min(h - 28, p.y + p.vy));
+  }
+}
+
+function draw() {
+  stepPhysics();
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  const now = Date.now();
+  const active = now < highlight.until;
+
+  // Ambient subtle heartbeat dot when graph is completely empty
+  if (graphNodes.length === 0) {
+    const breath = 0.5 + 0.5 * Math.sin(now * 0.002);
+    const r = 6 + breath * 5;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(56,189,248,${0.25 + breath * 0.35})`;
+    ctx.shadowColor = "#38bdf8";
+    ctx.shadowBlur = 18 + breath * 14;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Edges
+  for (const e of graphEdges) {
+    const a = nodePos[e.source], b = nodePos[e.target];
+    if (!a || !b) continue;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    if (e.type === "temporal") {
+      ctx.setLineDash([4, 6]);
+      ctx.strokeStyle = "rgba(127,141,163,0.16)";
+      ctx.lineWidth = 1;
+    } else {
+      ctx.setLineDash([]);
+      const lit = active && (highlight.conceptIds.has(e.target) || highlight.conceptIds.has(e.source));
+      ctx.strokeStyle = lit ? "rgba(56,189,248,0.55)" : "rgba(129,140,248,0.22)";
+      ctx.lineWidth = lit ? 2 : 1.1;
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Signal pulses
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const pl = pulses[i];
+    pl.t += pl.speed;
+    if (pl.t >= 1) { pulses.splice(i, 1); continue; }
+    const a = nodePos[pl.from], b = nodePos[pl.to];
+    if (!a || !b) continue;
+    const x = a.x + (b.x - a.x) * pl.t;
+    const y = a.y + (b.y - a.y) * pl.t;
+    ctx.beginPath();
+    ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = pl.color;
+    ctx.shadowColor = pl.color;
+    ctx.shadowBlur = 16;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Nodes (pure geometry — zero text!)
+  for (const n of graphNodes) {
+    const p = nodePos[n.id];
+    if (!p) continue;
+    const isNeuron = n.type === "neuron";
+    const isWinner = active && isNeuron && highlight.winnerPid === n.pid;
+    const isVeto = active && isNeuron && highlight.vetoPid === n.pid;
+    const isCand = active && isNeuron && highlight.candPids.has(n.pid);
+    const isConceptLit = active && !isNeuron && highlight.conceptIds.has(n.id);
+
+    let color = isNeuron ? "#38bdf8" : "#818cf8";
+    if (isWinner) color = "#34d399";
+    else if (isVeto) color = "#fbbf24";
+    else if (isConceptLit) color = "#34d399";
+
+    const radius = isWinner ? p.r + 5 : (isVeto ? p.r + 3 : p.r);
+    const glow = (isWinner || isVeto || isCand || isConceptLit || hoverNode === n.id) ? 26 : 10;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = glow;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Soft outer ring for winners/vetoes
+    if (isWinner || isVeto) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius + 7, 0, Math.PI * 2);
+      ctx.strokeStyle = isWinner ? "rgba(52,211,153,0.45)" : "rgba(251,191,36,0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Minimal clean label right on the graph (no panels, no UI chrome!)
+    ctx.font = isNeuron ? "500 11.5px -apple-system, BlinkMacSystemFont, sans-serif" : "500 10.5px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = isWinner ? "#34d399" : isVeto ? "#fbbf24" : (isNeuron ? "rgba(230,236,245,0.92)" : "rgba(165,179,204,0.8)");
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(n.label, p.x, p.y + radius + 7);
+  }
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// Drag nodes silently
+function hitNode(mx, my) {
+  for (let i = graphNodes.length - 1; i >= 0; i--) {
+    const n = graphNodes[i];
+    const p = nodePos[n.id];
+    if (!p) continue;
+    const dx = mx - p.x, dy = my - p.y;
+    if (dx * dx + dy * dy <= (p.r + 10) * (p.r + 10)) return n;
+  }
+  return null;
+}
+
+canvas.addEventListener("mousedown", e => {
+  const n = hitNode(e.clientX, e.clientY);
+  dragMoved = false;
+  if (n) dragNode = n.id;
+});
+window.addEventListener("mouseup", e => {
+  if (!dragMoved) {
+    const n = hitNode(e.clientX, e.clientY);
+    showInfo(n);
+  }
+  dragNode = null;
+});
+window.addEventListener("keydown", e => {
+  if (e.key === "Escape") showInfo(null);
+});
+canvas.addEventListener("mousemove", e => {
+  if (dragNode && nodePos[dragNode]) {
+    dragMoved = true;
+    nodePos[dragNode].x = e.clientX;
+    nodePos[dragNode].y = e.clientY;
+    return;
+  }
+  const n = hitNode(e.clientX, e.clientY);
+  hoverNode = n ? n.id : null;
+  canvas.style.cursor = n ? "pointer" : "grab";
+});
+
+// Real-time SSE sync
+async function boot() {
+  const st = await (await fetch("/api/state")).json();
+  updateGraph(st.graph);
+
+  const es = new EventSource("/api/stream");
+  es.onmessage = (evt) => {
+    try {
+      const msg = JSON.parse(evt.data);
+      const d = msg.data || {};
+      if (msg.event === "ingest" && d.graph) {
+        updateGraph(d.graph);
+        if (d.packet) {
+          highlight = { winnerPid: d.packet.id, vetoPid: null, candPids: new Set(), conceptIds: new Set(), until: Date.now() + 2000 };
+          spawnPulsesFrom(`n_${d.packet.id}`, "#38bdf8");
+        }
+      } else if (msg.event === "recall") {
+        const candSet = new Set((d.candidates || []).map(c => c.id));
+        const cIds = new Set((d.query_tokens || []).map(t => `c_${t.token}`));
+        highlight = {
+          winnerPid: (d.accepted && d.winner) ? d.winner.id : null,
+          vetoPid: (!d.accepted && d.winner) ? d.winner.id : null,
+          candPids: candSet,
+          conceptIds: cIds,
+          until: Date.now() + 4500,
+        };
+        for (const cid of cIds) {
+          if (nodePos[cid]) spawnPulsesFrom(cid, d.accepted ? "#34d399" : "#fbbf24");
+        }
+        if (d.winner) spawnPulsesFrom(`n_${d.winner.id}`, d.accepted ? "#34d399" : "#fb7185");
+      } else if (msg.event === "reset") {
+        nodePos = {};
+        graphNodes = [];
+        graphEdges = [];
+        pulses = [];
+        showInfo(null);
+        highlight = { winnerPid: null, vetoPid: null, candPids: new Set(), conceptIds: new Set(), until: 0 };
+      }
+    } catch (e) {}
+  };
+}
+boot();
+</script>
+</body>
+</html>
