@@ -33,11 +33,11 @@ Try it in one command, before you configure anything:
 pip install -U neuro-agent-memory && neuro-mcp --demo
 ```
 
-### New in 0.5.0: Neuro v10 & Real-Time Graph (`neuro-ui`)
+### New in 0.5.0: Split CA3/CA1 Engine & Real-Time Graph (`neuro-ui`)
 
 ![Live full-screen neural graph from neuro-ui: three glowing cyan neuron nodes (Instinct AI, AntiGravity, Muse AI) connected to shared indigo anchor hubs on a dark canvas](assets/neuro-v10-graph.png)
 
-`0.5.0` ships the portable, zero-LLM, zero-regex **Neuro v10** engine (`brain_memory/v10/`) and the real-time **`neuro-ui`** live graph server.
+`0.5.0` ships a new portable, zero-LLM, zero-regex **Split CA3/CA1 engine** (`brain_memory/v10/`) and the real-time **`neuro-ui`** live graph server.
 
 #### How to access & use `0.5.0`
 
@@ -87,9 +87,9 @@ See [`brain_memory/v10/README.md`](brain_memory/v10/README.md) for architecture 
 | System | `AUC` | `g@5` | `cont@5` | `cont@1` | `abstain` | `plaus_wrong` | `leak` | `p50` |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Signed `c2b3659` (`0.3.6`, 69 regexes) | — | — | `12.5%` | `10.8%` | `61.4%` | `17.0%` | `6.1%` | `19.52 ms` |
-| **Neuro v10 (`th=0.65`, zero rules)** | **`0.765`** | **`65.8%`** | **`17.1%`** | **`13.6%`** | **`85.7%`** | **`14.3%`** | **`5.4%`** | **`1.47 ms`** |
+| **0.5.0 Split CA3/CA1 (`th=0.65`, zero rules)** | **`0.765`** | **`65.8%`** | **`17.1%`** | **`13.6%`** | **`85.7%`** | **`14.3%`** | **`5.4%`** | **`1.47 ms`** |
 
-*Known gap:* irregular verbs (`eat` vs `ate`) do not share a character prefix and remain unsolved in `v10`. Existing `neuro-mcp` numbers below remain scoped to build `c2b3659` (`benchmarks/unified_grader/unified_table.csv`).
+*Known gap:* irregular verbs (`eat` vs `ate`) do not share a character prefix and remain unsolved in this engine. Existing `neuro-mcp` numbers below remain scoped to build `c2b3659` (`benchmarks/unified_grader/unified_table.csv`).
 
 It stores three facts about a fictional project, asks about one of them, then asks something it was
 never told. The first answer comes back with the line it matched; the second returns nothing and shows
@@ -339,7 +339,7 @@ neuro/
 │   ├── neocortex.py            # 1.5 MB quantized int8 pure-NumPy semantic bridge
 │   ├── hippocampus.py          # Sparse episodic memory & dendritic scoring
 │   └── verify.py               # 1-command CPU verification suite (neuro-verify)
-├── tests/                      # 143 unit tests (MCP, SQLite WAL, temporal, neuron, v10)
+├── tests/                      # 143 unit tests (MCP, SQLite WAL, temporal, neuron, 0.5.0 engine)
 └── pyproject.toml              # PyPI package config (neuro-agent-memory)
 ```
 

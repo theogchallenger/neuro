@@ -6,9 +6,9 @@ Every entry here is backed by a file in this repository. Numbers come from
 
 ## 0.5.0
 
-### Added: Neuro v10 Split CA3/CA1 engine & `neuro-ui` real-time graph
+### Added: Split CA3/CA1 engine & `neuro-ui` real-time graph
 
-Adds `brain_memory/v10/` and the `neuro-ui` console script (`brain_memory.v10.server:main`):
+Adds the new zero-rule Split CA3/CA1 engine (`brain_memory/v10/`) and the `neuro-ui` console script (`brain_memory.v10.server:main`):
 
 - **Zero regexes, zero hardcoded stopword/pronoun/verb lists, zero external NLP parsers, zero LLM tokens.**
 - **Persistent lifetime word familiarity** (`neuro_lifetime_full.json`: 150,227 unique turns, 70,215 words, word document-frequency counts only, 1.0 MB).
