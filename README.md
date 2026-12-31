@@ -35,13 +35,52 @@ pip install -U neuro-agent-memory && neuro-mcp --demo
 
 ### New in 0.5.0: Neuro v10 & Real-Time Graph (`neuro-ui`)
 
-`0.5.0` ships `brain_memory/v10/` and the `neuro-ui` console script:
+![Live full-screen neural graph from neuro-ui: three glowing cyan neuron nodes (Instinct AI, AntiGravity, Muse AI) connected to shared indigo anchor hubs on a dark canvas](assets/neuro-v10-graph.png)
+
+`0.5.0` ships the portable, zero-LLM, zero-regex **Neuro v10** engine (`brain_memory/v10/`) and the real-time **`neuro-ui`** live graph server.
+
+#### How to access & use `0.5.0`
+
+**1. Install & launch the live graph** (starts blank-slate at `http://127.0.0.1:8765`):
 
 ```bash
+pip install -U neuro-agent-memory==0.5.0
 neuro-ui
 ```
 
-Open `http://127.0.0.1:8765` for a full-screen, live Server-Sent Events (`/api/stream`) neural graph that starts blank-slate and updates in real time whenever any local agent calls Neuro (click any node to inspect its full text, speaker, date/time, and anchors; drag nodes to rearrange). See [`brain_memory/v10/README.md`](brain_memory/v10/README.md) for exact endpoints and `simulate_ai_agent.py`.
+**2. Watch external AI agents fire neurons live** (in a second terminal):
+
+```bash
+python3 -m brain_memory.v10.simulate_ai_agent
+```
+
+- **Click any node** to inspect its full text, speaker, date/time, and anchors (`Esc` or click empty space to close).
+- **Drag any node** to rearrange the graph.
+- All live events are logged locally to `~/.neuro/live_events.jsonl`.
+
+**3. Connect ANY AI platform via local HTTP + SSE:**
+
+| Endpoint | Method | Purpose |
+| :--- | :--- | :--- |
+| `/` | `GET` | Full-screen real-time neural graph UI |
+| `/api/stream` | `GET` | Live Server-Sent Events (`SSE`) stream |
+| `/api/state` | `GET` | Current graph nodes, edges, and lifetime stats |
+| `/api/ingest` | `POST` | `{ "source": "claude", "speaker": "Atul", "date_time": "...", "text": "..." }` |
+| `/api/recall` | `POST` | `{ "source": "claude", "query": "...", "threshold": 0.65, "mode": "auto" }` |
+| `/api/reset` | `POST` | Reset store back to blank-slate |
+
+**4. Use directly from Python (offline CPU, 0 LLM tokens):**
+
+```python
+from brain_memory.v10 import NeuroEngine
+
+eng = NeuroEngine()
+eng.ingest_packet("I am using Instinct AI for research purposes only", speaker="Atul", date_time="1 Jan 2027")
+hits, top_candidates, confidence = eng.recall("What does Instinct AI do in my team?", thresh=0.65)
+print(hits[0]["text"] if hits else "<ABSTAIN>", round(confidence, 3))
+```
+
+See [`brain_memory/v10/README.md`](brain_memory/v10/README.md) for architecture details.
 
 **Measured on LoCoMo-10 (all 10 conversations, 1,540 answerable + 446 unanswerable traps, `th=0.65`, zero regexes/stopwords/LLM):**
 
