@@ -727,13 +727,31 @@ class PersistentNeuroMCP:
         # capitalised tokens in the query, so "what does nexus use?" would get no gate at
         # all while "What does Nexus use?" gets one. Any query word that a stored line
         # capitalises is treated as a name too, whichever way the caller typed it.
+        entities = set(entities)
         if raw_hits:
             q_tokens = set(re.findall(r"[a-z0-9]{3,}", query.lower()))
+            lower_tokens: set[str] = set()
             for _h in raw_hits:
-                for _m in re.finditer(r"\b([A-Z][A-Za-z0-9_-]{1,})\b", str(_h["text"])):
+                lower_tokens.update(re.findall(r"\b[a-z][a-z0-9_-]{1,}\b", str(_h["text"])))
+            for _h in raw_hits:
+                _text = str(_h["text"])
+                for _m in re.finditer(r"\b([A-Z][A-Za-z0-9_-]{1,})\b", _text):
                     _tok = _m.group(1).lower()
-                    if _tok in q_tokens and _tok not in _NON_ENTITY_CAPS:
-                        entities.add(_tok)
+                    if _tok not in q_tokens or _tok in _NON_ENTITY_CAPS:
+                        continue
+                    # A capital at the start of a sentence is grammar, not a name: "Team Alpha
+                    # switched to Linear for chat." must not make "team" an entity for "Who
+                    # manages the team behind the Stripe webhook?". That promotion both tightened
+                    # the gate and removed the word from the query's content words, which dropped
+                    # the one line linking Stripe to Kabir and made the query abstain. The test is
+                    # whether the store also writes the word lowercase: if it does, the capital is
+                    # a sentence start and nothing more. A name the store only ever capitalises
+                    # ("Nexus runs on port 8080.") still counts, which is what keeps the gate
+                    # case-invariant.
+                    _before = _text[:_m.start()].rstrip()
+                    if (not _before or _before[-1] in ".!?\n") and _tok in lower_tokens:
+                        continue
+                    entities.add(_tok)
         best_mv = float(raw_hits[0]["score_mv"])
         if best_mv < min_mv:
             return []
