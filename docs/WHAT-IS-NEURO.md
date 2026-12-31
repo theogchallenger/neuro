@@ -34,7 +34,7 @@ We claim nothing; we prove everything through research and runnable code, not wo
 | 12 | `mem0` (OSS storage-only, up to 20 lines): `37.4%` `@5`, `17.1%` `@1`, `68.2%` plausible-wrong, `337.4` tok (`mem0_truncated_to_5`: `29.5%`) | corpus B `obs/`, `v2` | `benchmarks/unified_grader/unified_table.csv` (`infer=False`) | **PROVEN** |
 | 13 | `4.0x` less likely than Mem0 to be confidently wrong (`68.2% / 17.0% = 4.01x`) | `c2b3659` vs `mem0` (`infer=False`), corpus B `obs/`, `v2` | Derived from rows 6 and 12 in `benchmarks/unified_grader/unified_table.csv` | **PROVEN** |
 | 14 | 30-case ablation: Neuro `23/30` (`76.7%`), `0/8` wrong-recall, `7/22` FA; BM25 `13/30` (`43.3%`), `7/8` wrong-recall | `1afa775`, 10k distractors | `python3 benchmarks/ablation_benchmark.py` | **PROVEN** |
-| 15 | Unit test suite: `133` tests on `1afa775` (`135` with local Problem 18 test) | `1afa775` / `3d04ddd` | `python3 -m unittest discover -s tests -v` (CI: `.github/workflows/ci.yml`) | **PROVEN** |
+| 15 | Unit test suite: `137` tests at `e789fa5` (`133` at `1afa775`) | `e789fa5`, `1afa775` | `python3 -m unittest discover -s tests -v` (CI: `.github/workflows/ci.yml`) | **PROVEN** |
 | 16 | Neuro `adversarial_leak` = `27/446` (`6.1%`) | `c2b3659` (`0.3.6`), corpus B `obs/`, `v2` | `benchmarks/locomo_fact_recall/runs/2026-12-30-neuro-c2b3659-v2-summary.json` | **PARTIAL / UNKNOWN DELTA** *(local re-run without `tiktoken` returned `25/446` / `26/446`; cause unknown)* |
 | 17 | `99.96%` token reduction vs full 10k-line history | Legacy full-history comparison | Not a fair memory-system baseline (`benchmarks/token_benchmark.py` compares vs full history, not Mem0/BM25) | **UNPROVEN** *(as competitive claim — retired)* |
 | 18 | Head-to-head Zep / Letta recall or accuracy numbers | Not run | No artifact (`ZEP_API_KEY` / `APIConnectionError`) | **UNPROVEN** *(never measured)* |
@@ -111,7 +111,7 @@ Source: `benchmarks/unified_grader/unified_table.csv` and `benchmarks/locomo_fac
 
 ### Repository layout (`theogchallenger/neuro`, `1afa775`)
 - `brain_memory/` — package source (`mcp_server.py`, `sqlite_store.py`, `neocortex.py`, `neocortex_64d.npz`, plus neuroscience simulation modules `biophysics.py`, `human_neuron.py`, `living_neuron.py`, `living_human_neuron.py`, `cortical_layer.py`, `hippocampus.py`, `sensory_cortex.py`, `unified_brain.py`, `vectorized_cortex.py`, `broca_generator.py`, `embedder.py`, `verify.py`, `benchmark_suite.py`, `human_cli.py`, `living_cli.py`).
-- `tests/` — unittest suite (`133` tests on `1afa775`, `135` with the local Problem 18 docs contract test).
+- `tests/` — unittest suite (`137` tests at `e789fa5`, `133` at `1afa775`; `python3 -m unittest discover -s tests`).
 - `benchmarks/` — `locomo_fact_recall/` (corpus A `facts/`, corpus B `obs/`, `harness.py`, `runs/`), `unified_grader/` (`unified_table.csv`, `aggregate.py`), `locomo_refusal_curve/`, `discrimination/` (`ADN-388`), `ablation_benchmark.py`, `million_row_benchmark.py`, `prompt_cache_benchmark.py`, `token_benchmark.py`.
 - `docs/` — project documentation and GitHub Pages (`index.html`).
 - `.github/workflows/` — CI (`ci.yml`, `tests.yml`, `publish.yml`, `benchmark.yml`).
