@@ -1,6 +1,6 @@
 # What Is Neuro
 
-*Grounded in `theogchallenger/neuro` (clean clone tip `1afa775`, latest PyPI tag `v0.3.7`, signed benchmark build `c2b3659` / `0.3.6`), plus local read-only copies of `problem.md`, `RESEARCH.md`, and `EXPERIMENTS.md`.*
+*Grounded in `theogchallenger/neuro` (clean clone tip `c0d36d4`, latest PyPI tag `v0.3.7`, signed benchmark build `c2b3659` / `0.3.6`), plus local read-only copies of `problem.md`, `RESEARCH.md`, and `EXPERIMENTS.md`.*
 
 ---
 
@@ -36,10 +36,8 @@ We claim nothing; we prove everything through research and runnable code, not wo
 | 14 | 30-case ablation: Neuro `23/30` (`76.7%`), `0/8` wrong-recall, `7/22` FA; BM25 `13/30` (`43.3%`), `7/8` wrong-recall | `1afa775`, 10k distractors | `python3 benchmarks/ablation_benchmark.py` | **PROVEN** |
 | 15 | Unit test suite: `133` tests on `1afa775` (`135` with local Problem 18 test) | `1afa775` / `3d04ddd` | `python3 -m unittest discover -s tests -v` (CI: `.github/workflows/ci.yml`) | **PROVEN** |
 | 16 | Neuro `adversarial_leak` = `27/446` (`6.1%`) | `c2b3659` (`0.3.6`), corpus B `obs/`, `v2` | `benchmarks/locomo_fact_recall/runs/2026-12-30-neuro-c2b3659-v2-summary.json` | **PARTIAL / UNKNOWN DELTA** *(local re-run without `tiktoken` returned `25/446` / `26/446`; cause unknown)* |
-| 17 | LongMemEval-S zero-rule prototype: `96.4%` Session Hit@5, `0.709` `_abs` AUROC | Isolated research script (NOT `neuro-mcp`) | Only in local/private `EXPERIMENTS.md` & `theogchallenger/neuro-research-sync` (not in public repo) | **UNPROVEN** *(in public repo)* |
-| 18 | LoCoMo zero-rule prototype: `68.6%` Evidence Hit@5, `0.8150` unseen AUROC | Isolated research script (NOT `neuro-mcp`) | Only in local/private `EXPERIMENTS.md` & `theogchallenger/neuro-research-sync` (not in public repo) | **UNPROVEN** *(in public repo)* |
-| 19 | `99.96%` token reduction vs full 10k-line history | Legacy full-history comparison | Not a fair memory-system baseline (`benchmarks/token_benchmark.py` compares vs full history, not Mem0/BM25) | **UNPROVEN** *(as competitive claim — retired)* |
-| 20 | Head-to-head Zep / Letta recall or accuracy numbers | Not run | No artifact (`ZEP_API_KEY` / `APIConnectionError`) | **UNPROVEN** *(never measured)* |
+| 17 | `99.96%` token reduction vs full 10k-line history | Legacy full-history comparison | Not a fair memory-system baseline (`benchmarks/token_benchmark.py` compares vs full history, not Mem0/BM25) | **UNPROVEN** *(as competitive claim — retired)* |
+| 18 | Head-to-head Zep / Letta recall or accuracy numbers | Not run | No artifact (`ZEP_API_KEY` / `APIConnectionError`) | **UNPROVEN** *(never measured)* |
 
 ---
 
@@ -96,7 +94,7 @@ Source: `benchmarks/unified_grader/unified_table.csv` and `benchmarks/locomo_fac
 
 ### Other measured results (different suites / builds)
 - **30-case ablation (`benchmarks/ablation_benchmark.py`, build `1afa775`, 10,000 distractors):** Neuro `23/30` (`76.7%`) overall, `0/8` (`0.0%`) unknown wrong-recall, `7/22` (`31.8%`) false-abstain (`3.93 ms` avg); BM25 `13/30` (`43.3%`), `7/8` (`87.5%`) unknown wrong-recall (`0.17 ms` avg).
-- **Separate isolated research prototypes (NOT integrated into `neuro-mcp`, logged in `EXPERIMENTS.md`):** LongMemEval-S full-500 zero-rule prototype reported `96.4%` Session Hit@5 (`453/470`) and `0.709` `_abs` AUROC; LoCoMo zero-rule prototype reported `68.6%` Evidence Hit@5 and `0.8150` unseen AUROC (`unified_part22_nmda_sweep.py`). These are research-branch measurements on different metrics (session/evidence hit and AUROC), not `neuro-mcp` containment numbers.
+- **Separate isolated research prototypes (not integrated into `neuro-mcp`):** there are prototype measurements on other corpora and on other metrics (session and evidence hit rate, AUROC). They are not `neuro-mcp` containment numbers, they have no artifact in this repository, and none of their figures is quoted here for that reason.
 
 ### Caveats
 - **On recall, Neuro is last of the three systems measured** on corpus B (`12.5%` containment@5 vs `23.8%` BM25, `29.5%` Mem0@5, `37.4%` Mem0@20).
@@ -117,7 +115,7 @@ Source: `benchmarks/unified_grader/unified_table.csv` and `benchmarks/locomo_fac
 - `benchmarks/` — `locomo_fact_recall/` (corpus A `facts/`, corpus B `obs/`, `harness.py`, `runs/`), `unified_grader/` (`unified_table.csv`, `aggregate.py`), `locomo_refusal_curve/`, `discrimination/` (`ADN-388`), `ablation_benchmark.py`, `million_row_benchmark.py`, `prompt_cache_benchmark.py`, `token_benchmark.py`.
 - `docs/` — project documentation and GitHub Pages (`index.html`).
 - `.github/workflows/` — CI (`ci.yml`, `tests.yml`, `publish.yml`, `benchmark.yml`).
-- **Outside the public repo:** `problem.md`, `RESEARCH.md`, and `EXPERIMENTS.md` live locally in `/Users/atul/Neuro AI` (untracked) and are backed up in private repo `theogchallenger/neuro-research-sync`.
+- **Outside the public repo:** the working notes (`problem.md`, `RESEARCH.md`, `EXPERIMENTS.md`) are kept outside this repository and are not published. Nothing in this document depends on them.
 
 ### Test command
 From `.github/workflows/ci.yml` and `.github/workflows/publish.yml`:
@@ -134,10 +132,7 @@ python3 -m unittest discover -s tests -v
 5. Do not integrate experimental zero-rule prototypes into `brain_memory/` production code until they pass the benchmark gates and Atul approves.
 
 ### What the board is
-The shared Google Sheet tracking shipped releases, open rows, benchmark numbers, and priorities:
-<https://docs.google.com/spreadsheets/d/1JeMA1G4sU15eRSUt9wTYRj-8JoQB5rMTvz1PHyy12lU/edit>
-
-*(Exact current row contents outside what is handed off in chat are **unknown** without reading the sheet.)*
+A shared planning sheet, kept private, that tracks shipped releases, open rows, benchmark numbers, and priorities. It is not part of this repository and it is not published; nothing in this document depends on reading it.
 
 ---
 
