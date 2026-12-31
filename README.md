@@ -30,8 +30,27 @@ One Python package, one SQLite file, CPU only, no API key, no account, nothing s
 Try it in one command, before you configure anything:
 
 ```bash
-pip install neuro-agent-memory && neuro-mcp --demo
+pip install -U neuro-agent-memory && neuro-mcp --demo
 ```
+
+### New in 0.5.0: Neuro v10 & Real-Time Graph (`neuro-ui`)
+
+`0.5.0` ships `brain_memory/v10/` and the `neuro-ui` console script:
+
+```bash
+neuro-ui
+```
+
+Open `http://127.0.0.1:8765` for a full-screen, live Server-Sent Events (`/api/stream`) neural graph that starts blank-slate and updates in real time whenever any local agent calls Neuro (click any node to inspect its full text, speaker, date/time, and anchors; drag nodes to rearrange). See [`brain_memory/v10/README.md`](brain_memory/v10/README.md) for exact endpoints and `simulate_ai_agent.py`.
+
+**Measured on LoCoMo-10 (all 10 conversations, 1,540 answerable + 446 unanswerable traps, `th=0.65`, zero regexes/stopwords/LLM):**
+
+| System | `AUC` | `g@5` | `cont@5` | `cont@1` | `abstain` | `plaus_wrong` | `leak` | `p50` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Signed `c2b3659` (`0.3.6`, 69 regexes) | — | — | `12.5%` | `10.8%` | `61.4%` | `17.0%` | `6.1%` | `19.52 ms` |
+| **Neuro v10 (`th=0.65`, zero rules)** | **`0.765`** | **`65.8%`** | **`17.1%`** | **`13.6%`** | **`85.7%`** | **`14.3%`** | **`5.4%`** | **`1.47 ms`** |
+
+*Known gap:* irregular verbs (`eat` vs `ate`) do not share a character prefix and remain unsolved in `v10`. Existing `neuro-mcp` numbers below remain scoped to build `c2b3659` (`benchmarks/unified_grader/unified_table.csv`).
 
 It stores three facts about a fictional project, asks about one of them, then asks something it was
 never told. The first answer comes back with the line it matched; the second returns nothing and shows
@@ -281,7 +300,7 @@ neuro/
 │   ├── neocortex.py            # 1.5 MB quantized int8 pure-NumPy semantic bridge
 │   ├── hippocampus.py          # Sparse episodic memory & dendritic scoring
 │   └── verify.py               # 1-command CPU verification suite (neuro-verify)
-├── tests/                      # 137 unit tests (MCP, SQLite WAL, temporal, neuron)
+├── tests/                      # 143 unit tests (MCP, SQLite WAL, temporal, neuron, v10)
 └── pyproject.toml              # PyPI package config (neuro-agent-memory)
 ```
 
