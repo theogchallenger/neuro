@@ -281,7 +281,7 @@ neuro/
 │   ├── neocortex.py            # 1.5 MB quantized int8 pure-NumPy semantic bridge
 │   ├── hippocampus.py          # Sparse episodic memory & dendritic scoring
 │   └── verify.py               # 1-command CPU verification suite (neuro-verify)
-├── tests/                      # 135 unit tests (MCP, SQLite WAL, temporal, neuron)
+├── tests/                      # 137 unit tests (MCP, SQLite WAL, temporal, neuron)
 └── pyproject.toml              # PyPI package config (neuro-agent-memory)
 ```
 
