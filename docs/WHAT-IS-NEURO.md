@@ -94,7 +94,7 @@ Source: `benchmarks/unified_grader/unified_table.csv` and `benchmarks/locomo_fac
 | `mem0_truncated_to_5` | `264/1540` (`17.1%`) | `455/1540` (`29.5%`) | `0/446` (`0.0%`) | `225/446` (`50.4%`) | `221/446` (`49.6%`) | `107/446` (`24.0%`) | `0/1540` (`0.0%`) | `83.5` | `—` |
 
 ### Other measured results (different suites / builds)
-- **30-case ablation (`benchmarks/ablation_benchmark.py`, build `1afa775`, 10,000 distractors):** Neuro `23/30` (`76.7%`) overall, `0/8` (`0.0%`) unknown wrong-recall, `7/22` (`31.8%`) false-abstain (`3.93 ms` avg); BM25 `13/30` (`43.3%`), `7/8` (`87.5%`) unknown wrong-recall (`0.17 ms` avg).
+- **30-case ablation (`benchmarks/ablation_benchmark.py`, HEAD `v0.5.x`, 10,000 distractors):** Neuro `24/30` (`80.0%`) overall, `0/8` (`0.0%`) unknown wrong-recall, `6/22` (`27.3%`) false-abstain (`3.06 ms` avg); BM25 `13/30` (`43.3%`), `7/8` (`87.5%`) unknown wrong-recall (`0.13 ms` avg).
 - **Separate isolated research prototypes (not integrated into `neuro-mcp`):** there are prototype measurements on other corpora and on other metrics (session and evidence hit rate, AUROC). They are not `neuro-mcp` containment numbers, they have no artifact in this repository, and none of their figures is quoted here for that reason.
 
 ### Caveats

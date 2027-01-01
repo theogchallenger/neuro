@@ -47,8 +47,7 @@ what they are, and the whole 446-question block is restated rather than the cell
 
 Every number below is grader v2. The unanswerable block is the full four-way partition; nothing is
 collapsed into two cells.
-Both Neuro rows are at commit 1631c6b, stop list v2, and are read from the committed pooled
-summaries in `../locomo_fact_recall/runs/`; the other four rows are unchanged by that commit.
+The rules-gate row (`neuro`) is at commit `c2b3659` (`0.3.6`) and the neural-path row (`neuro_neural`) is at commit `1631c6b`, both stop list v2, read from the committed pooled summaries in `../locomo_fact_recall/runs/`; the other four rows are unchanged by those commits.
 
 | system | containment@1 | single-line oracle | ceiling, common basis | containment@5 | lines | abstained | plausible-wrong | irrelevant-wrong | adversarial leak |
 |---|---|---|---|---|---|---|---|---|---|

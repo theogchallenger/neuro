@@ -69,7 +69,7 @@ python3 -m brain_memory.v10.simulate_ai_agent
 | `/api/state` | `GET` | Current graph nodes, edges, and lifetime stats |
 | `/api/ingest` | `POST` | `{ "source": "claude", "speaker": "Atul", "date_time": "...", "text": "..." }` |
 | `/api/recall` | `POST` | `{ "source": "claude", "query": "...", "threshold": 0.65, "mode": "auto" }` |
-| `/api/reset` | `POST` | Reset store back to blank-slate |
+| `/api/reset` | `POST` | `{ "confirm": true }` — Reset store back to blank-slate (returns `400` without `confirm: true`) |
 
 **4. Use directly from Python (offline CPU, 0 LLM tokens):**
 
@@ -86,10 +86,10 @@ See [`brain_memory/v10/README.md`](brain_memory/v10/README.md) for architecture 
 
 **Measured on LoCoMo-10 (all 10 conversations, 1,540 answerable + 446 unanswerable traps, `th=0.65`, zero regexes/stopwords/LLM):**
 
-| System | `AUC` | `g@5` | `cont@5` | `cont@1` | `abstain` | `plaus_wrong` | `leak` | `p50` |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Signed `c2b3659` (`0.3.6`, 69 regexes) | — | — | `12.5%` | `10.8%` | `61.4%` | `17.0%` | `6.1%` | `19.52 ms` |
-| **0.5.0 Split CA3/CA1 (`th=0.65`, zero rules)** | **`0.765`** | **`65.8%`** | **`17.1%`** | **`13.6%`** | **`85.7%`** | **`14.3%`** | **`5.4%`** | **`1.47 ms`** |
+| System | `AUC` | `g@5` | `cont@5` | `cont@1` | `FA` | `abstain` | `plaus_wrong` | `leak` | `p50` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Signed `c2b3659` (`0.3.6`, 69 regexes) | — | — | `12.5%` | `10.8%` | `34.9%` | `61.4%` | `17.0%` | `6.1%` | `19.52 ms` |
+| **0.5.0 Split CA3/CA1 (`th=0.65`, zero rules)** | **`0.765`** | **`65.8%`** | **`17.1%`** | **`13.6%`** | **`44.4%`** | **`85.7%`** | **`14.3%`** | **`5.4%`** | **`1.47 ms`** |
 
 *Known gap:* irregular verbs (`eat` vs `ate`) do not share a character prefix and remain unsolved in this engine. Existing `neuro-mcp` numbers below remain scoped to build `c2b3659` (`benchmarks/unified_grader/unified_table.csv`).
 
@@ -243,7 +243,7 @@ Automatically call `neuro_remember` whenever I share durable preferences, projec
 ```
 
 ### Verify Everything Works
-`neuro-verify` prints three checks and their timings, and exits non-zero if any of them fails. Run it anytime after installing to confirm your local setup works (`install.sh` and `install.ps1` print the command at the end rather than running it automatically).
+`neuro-verify` prints three checks and their timings, and exits non-zero if any of them fails. Run it anytime after installing to confirm your local setup works `install.sh` prints the command at the end rather than running it automatically; `install.ps1` does not run or mention it.
 
 ---
 

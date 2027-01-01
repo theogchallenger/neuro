@@ -146,8 +146,16 @@ class TestReleaseMetadataSync(unittest.TestCase):
     def test_server_json_matches_pyproject_version(self):
         with open(os.path.join(REPO_ROOT, "server.json"), encoding="utf-8") as f:
             sj = json.load(f)
-        self.assertEqual(sj["version"], "0.5.1")
-        self.assertEqual(sj["packages"][0]["version"], "0.5.1")
+        with open(os.path.join(REPO_ROOT, "pyproject.toml"), encoding="utf-8") as f:
+            py_version = ""
+            for line in f:
+                s = line.strip()
+                if s.startswith('version = "') and s.endswith('"'):
+                    py_version = s.split('"', 2)[1]
+                    break
+        self.assertTrue(py_version, "version not found in pyproject.toml")
+        self.assertEqual(sj["version"], py_version)
+        self.assertEqual(sj["packages"][0]["version"], py_version)
 
     def test_publish_mcp_sets_version_before_pypi_wait(self):
         with open(os.path.join(REPO_ROOT, ".github/workflows/publish-mcp.yml"), encoding="utf-8") as f:

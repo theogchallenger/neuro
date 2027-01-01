@@ -7,7 +7,7 @@ Exposes the exact behind-the-scenes state of NeuroEngine (v10) in real time:
   - GET  /api/state      -> full live neuron graph, index keys, lifetime stats, threshold
   - POST /api/ingest     -> converts & saves raw memory, returns token-by-token breakdown + graph delta
   - POST /api/recall     -> runs real Split CA3/CA1 recall, returns complete firing trace & latency
-  - POST /api/reset      -> clears all memories back to blank-slate
+  - POST /api/reset      -> requires {"confirm": true}; clears all memories back to blank-slate (returns 400 otherwise)
 """
 import json
 import os

@@ -73,7 +73,7 @@
       </tbody>
     </table>
     <p class="note">Every cell above is read from <code>benchmarks/unified_grader/unified_table.csv</code>. Every cell is at five returned lines except Mem0's recall cell, which is measured over up to 20, its own default; the same run truncated to five lines is 29.5% (<code>mem0_truncated_to_5</code>).</p>
-    <p class="note">On corpus B, 38.8% of the 1,515 scoreable answerable questions have a single line holding the full gold answer, and 50.0% can be covered by up to five lines. Those are ceilings over the corpus, not over a system's own returns.</p>
+    <p class="note">Headline numbers above are for <code>neuro-mcp</code> build <code>c2b3659</code> (<code>0.3.6</code>, corpus B, stop list v2). An earlier offline diagnostic noted 38.8% over 1,515 questions, but that script is not committed in this repository, so treat it as unverified context rather than a reproduced metric.</p>
     <p>It is the worst retriever of the three, and it stays quiet on 34.9% of the questions it could have answered. Mem0 finds the answer 3.0 times as often over its twenty lines (37.4% against 12.5%), and 2.4 times at five (29.5%). If you need recall, use something else. Recall is the next thing being worked on.</p>
   </section>
 
