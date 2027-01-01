@@ -4,6 +4,17 @@ Every entry here is backed by a file in this repository. Numbers come from
 `benchmarks/unified_grader/unified_table.csv` and the run files under
 `benchmarks/locomo_fact_recall/`.
 
+## 0.5.1
+
+### Fixed: 19 open issues (`#45`–`#63`) — security, `neuro_forget`, MCP, CI, proof docs
+
+- **`neuro-ui` security & validation (`#54`, `#56`, `#57`, `#60`)**: removed wildcard CORS (`*`), enforced loopback `Origin`/`Host` checks, required `{"confirm": true}` on `/api/reset`, capped `Content-Length` at `1 MiB` with a `5s` read timeout, and returned clean `400`/`413` JSON errors on malformed bodies or non-numeric `top_k`/`threshold`.
+- **Data integrity & MCP (`#45`, `#46`, `#58`, `#59`, `#63`)**: `neuro_forget` now issues FTS5 external-content `'delete'` commands and persists `total_count`/`superseded_count`/`neg_count` to `meta_kv`; `tools/call` enforces required `text`/`query`; JSON-RPC `id: null` receives a response; emoji/non-alphanumeric-only memories are rejected.
+- **Release & CI (`#47`, `#48`)**: synced `server.json` version and updated `publish-mcp.yml` to apply the tag version before polling PyPI.
+- **Proof & docs (`#49`–`#53`, `#55`, `#61`, `#62`)**: added reproducible `benchmarks/locomo_v10_eval.py` and `benchmarks/locomo_v10_summary.json`, aligned `README.md`, `brain_memory/v10/README.md`, `benchmarks/unified_grader/README.md`, and `docs/WHAT-IS-NEURO.md`.
+- **Tests**: `154` passing tests (`143` existing + `11` new regression tests in `tests/test_github_issues_45_to_63.py`).
+- **Known open issue**: `#44` (legacy `mcp_server.py` port-update regex slot example) remains intentionally open pending the zero-rule temporal/update path in `0.6`.
+
 ## 0.5.0
 
 ### Added: Split CA3/CA1 engine & `neuro-ui` real-time graph
