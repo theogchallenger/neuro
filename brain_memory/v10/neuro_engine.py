@@ -96,7 +96,7 @@ class NeuroEngine:
 
     def ingest_packet(self, text: str, speaker="", date_time="", raw_context="", dia_ids=None, conv_id=""):
         clean_raw = text.strip()
-        if not clean_raw:
+        if not clean_raw or not tokenize_clean(clean_raw):
             return False
         dkey = (conv_id, date_time, speaker, clean_raw.lower())
         if dkey in self.seen_dedup:

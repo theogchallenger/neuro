@@ -76,6 +76,8 @@ class SQLiteNeuroStore:
 
         if self.store_path.is_symlink():
             raise ValueError(f"Refusing symlink store path: {self.store_path}")
+        if self.store_path.is_dir():
+            raise ValueError(f"Store path must be a file, not a directory: {self.store_path}")
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
         _chmod_private(self.store_path.parent, 0o700)
 

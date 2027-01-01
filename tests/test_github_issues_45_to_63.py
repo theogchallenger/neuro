@@ -141,6 +141,30 @@ class TestNeuroUISecurityAndValidation(unittest.TestCase):
         s1, _, _ = self._req("POST", "/api/reset", body=json.dumps({}))
         self.assertEqual(s1, 400)
 
+    def test_rejects_deep_json_and_overflow_top_k(self):
+        deep = "[" * 1100 + "]" * 1100
+        s1, _, _ = self._req("POST", "/api/ingest", body=deep)
+        s2, _, _ = self._req("POST", "/api/recall", body='{"query":"hi","top_k":1e999}')
+        self.assertEqual(s1, 400)
+        self.assertEqual(s2, 400)
+
+    def test_rejects_oversized_query(self):
+        big_q = "alpha " * 1000
+        s, _, _ = self._req("POST", "/api/recall", body=json.dumps({"query": big_q}))
+        self.assertEqual(s, 400)
+
+    def test_v10_rejects_non_alphanumeric_memory(self):
+        eng = v10_server.InstrumentedNeuroEngine()
+        res = eng.ingest_with_trace("🔥🚀✨")
+        self.assertNotEqual(res["status"], "saved")
+        self.assertEqual(len(eng.packets), 0)
+
+    def test_directory_store_path_raises_value_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SQLiteMemoryStore(Path(tmp))
+            with self.assertRaises(ValueError):
+                store._ensure_open()
+
 
 class TestReleaseMetadataSync(unittest.TestCase):
     def test_server_json_matches_pyproject_version(self):

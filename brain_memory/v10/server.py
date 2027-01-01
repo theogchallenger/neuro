@@ -10,6 +10,7 @@ Exposes the exact behind-the-scenes state of NeuroEngine (v10) in real time:
   - POST /api/reset      -> requires {"confirm": true}; clears all memories back to blank-slate (returns 400 otherwise)
 """
 import json
+import math
 import os
 import queue
 import sys
@@ -30,7 +31,7 @@ SUBSCRIBERS = []
 
 
 def broadcast_event(event_type: str, payload: dict, source: str = "ui"):
-    """Push any Neuro event live to ALL connected browser tabs via SSE + log to ~/.neuro/live_events.jsonl."""
+    """Push any Neuro event live to ALL connected browser tabs via SSE + private log (~/.neuro/live_events.jsonl)."""
     envelope = {
         "event": event_type,
         "source": source,
@@ -38,9 +39,23 @@ def broadcast_event(event_type: str, payload: dict, source: str = "ui"):
         "data": payload,
     }
     try:
-        os.makedirs(EVENT_LOG_DIR, exist_ok=True)
-        with open(EVENT_LOG_PATH, "a") as f:
-            f.write(json.dumps(envelope) + "\n")
+        os.makedirs(EVENT_LOG_DIR, mode=0o700, exist_ok=True)
+        try:
+            os.chmod(EVENT_LOG_DIR, 0o700)
+        except OSError:
+            pass
+        # Never persist the full memories array repeatedly in the event log (#75)
+        log_data = payload
+        if event_type == "ingest" and isinstance(payload, dict) and "memories" in payload:
+            log_data = {k: v for k, v in payload.items() if k != "memories"}
+        log_env = {"event": event_type, "source": source, "ts": envelope["ts"], "data": log_data}
+        fd = os.open(EVENT_LOG_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write(json.dumps(log_env) + "\n")
+        try:
+            os.chmod(EVENT_LOG_PATH, 0o600)
+        except OSError:
+            pass
     except OSError:
         pass
     msg = json.dumps(envelope)
@@ -403,6 +418,8 @@ def _get_engine():
 
 
 MAX_BODY_BYTES = 1_048_576  # 1 MiB cap against unbounded Content-Length (#57)
+MAX_QUERY_CHARS = 4_096     # Prevent CPU DoS via giant queries (#74)
+MAX_TEXT_CHARS = 16_384     # Bound single-memory ingest size (#74)
 READ_TIMEOUT_SEC = 5.0
 ALLOWED_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
 
@@ -476,7 +493,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             raw = self.rfile.read(length)
             data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, OSError):
             raise _BodyError(400, "invalid JSON body")
         if not isinstance(data, dict):
             raise _BodyError(400, "JSON body must be an object")
@@ -554,8 +571,12 @@ class Handler(BaseHTTPRequestHandler):
         source = str(data.get("source", "ui"))
         eng = _get_engine()
         if self.path == "/api/ingest":
+            raw_text = str(data.get("text", ""))
+            if len(raw_text) > MAX_TEXT_CHARS:
+                self._send_json(400, {"error": f"text exceeds {MAX_TEXT_CHARS} characters"})
+                return
             res = eng.ingest_with_trace(
-                text=str(data.get("text", "")),
+                text=raw_text,
                 speaker=str(data.get("speaker", "")),
                 date_time=str(data.get("date_time", "")),
                 raw_context=str(data.get("raw_context", "")),
@@ -570,6 +591,10 @@ class Handler(BaseHTTPRequestHandler):
                 broadcast_event("ingest", res, source=source)
             self._send_json(200, res)
         elif self.path == "/api/recall":
+            raw_query = str(data.get("query", ""))
+            if len(raw_query) > MAX_QUERY_CHARS:
+                self._send_json(400, {"error": f"query exceeds {MAX_QUERY_CHARS} characters"})
+                return
             raw_top_k = data.get("top_k", 5)
             raw_thresh = data.get("threshold", 0.65)
             if isinstance(raw_top_k, bool):
@@ -579,7 +604,7 @@ class Handler(BaseHTTPRequestHandler):
                 top_k = int(raw_top_k)
                 if top_k < 1 or top_k > 50:
                     raise ValueError("out of range")
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 self._send_json(400, {"error": "top_k must be an integer between 1 and 50"})
                 return
             if isinstance(raw_thresh, bool):
@@ -587,13 +612,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 thresh = float(raw_thresh)
-                if not (0.0 <= thresh <= 1.5):
+                if not math.isfinite(thresh) or not (0.0 <= thresh <= 1.5):
                     raise ValueError("out of range")
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 self._send_json(400, {"error": "threshold must be a number between 0.0 and 1.5"})
                 return
             res = eng.recall_with_trace(
-                query=str(data.get("query", "")),
+                query=raw_query,
                 top_k=top_k,
                 thresh=thresh,
                 mode=str(data.get("mode", "auto")),

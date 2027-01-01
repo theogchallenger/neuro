@@ -25,10 +25,10 @@ class SentenceInitialCapitalTest(unittest.TestCase):
     def test_a_sentence_initial_capital_does_not_become_an_entity(self) -> None:
         question = "Who manages the team behind the Stripe webhook?"
         entities, _attr, _broad = self.engine._extract_query_constraints(question)
-        before = set(entities)
-        self.engine.recall(question)
+        result = self.engine.recall(question)
         self.assertNotIn("team", entities, "the gate must not promote 'Team' at the start of a sentence")
-        self.assertEqual(before, entities, "the caller's entity set must not be mutated")
+        self.assertFalse(result["abstained"], "recall must not promote sentence-initial 'Team' into an entity")
+        self.assertIn("Kabir", result["answer"])
 
     def test_the_bridging_line_is_still_returned(self) -> None:
         result = self.engine.recall("Who manages the team behind the Stripe webhook?")

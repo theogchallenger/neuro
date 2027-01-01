@@ -37,9 +37,9 @@ python3 -m unittest tests/test_neuro_v10.py -v
 
 ## Measured Numbers (`LoCoMo-10`, ALL 10 convs, `1,540` ans + `446` traps)
 
-| System | `AUC` | `g@5` | `cont@5` | `cont@1` | `FA` | `abstain` | `plaus_wrong` | `leak` | `p50` |
+| System | `AUC` | `g@5` | `cont@5` | `cont@1` | `FA` | `abstain` | `answered_unans` | `leak` | `p50` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Signed `c2b3659` (`0.3.6`, 69 regexes) | — | — | `12.5%` | `10.8%` | `34.9%` | `61.4%` | `17.0%` | `6.1%` | `19.52 ms` |
+| Signed `c2b3659` (`0.3.6`, 69 regexes) | — | — | `12.5%` | `10.8%` | `34.9%` | `61.4%` | `38.6%` *(17.0% plausW)* | `6.1%` | `19.52 ms` |
 | **0.5.0 engine (`th=0.65`, zero rules)** | **`0.765`** | **`65.8%`** | **`17.1%`** | **`13.6%`** | **`44.4%`** | **`85.7%`** | **`14.3%`** | **`5.4%`** | **`1.47 ms`** |
 
 *Known honest limit:* irregular verbs (`eat` vs `ate`) do not share a character prefix, so `eat`/`ate` synonymy is not yet solved without a future self-supervised context-link layer.

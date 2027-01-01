@@ -86,6 +86,8 @@ def evaluate(data_path: str, thresh: float = 0.65):
             tq = time.perf_counter()
             _, top_p, conf = eng.recall(qa["question"], conv_id=f"c{c_idx}", top_k=5, thresh=0.0)
             lat_ms.append((time.perf_counter() - tq) * 1000.0)
+            # Enforce the top_k=5 contract so no engine can inflate gold@5 (#72)
+            assert len(top_p) <= 5, f"Engine returned {len(top_p)} packets for top_k=5"
             cached.append((qa, conf, top_p))
 
     lat_ms.sort()
@@ -140,8 +142,9 @@ def evaluate(data_path: str, thresh: float = 0.65):
         "containment_at_1": round(c1 / max(na, 1), 4),
         "false_abstention": round(fa / max(na, 1), 4),
         "abstain": round(ab / max(nu, 1), 4),
-        "plausible_wrong": round(pw / max(nu, 1), 4),
+        "answered_unanswerable": round(pw / max(nu, 1), 4),
         "adversarial_leak": round(lk / max(nu, 1), 4),
+        "note": "answered_unanswerable is (1 - abstain) on category 5; it is not a content-classified plausible_wrong partition.",
         "p50_ms": round(p50, 3),
         "p95_ms": round(p95, 3),
         "elapsed_s": round(time.time() - t0, 2),
