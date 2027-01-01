@@ -28,7 +28,7 @@ def post(path, payload):
 def main():
     print("Simulating external AI agents talking to local Neuro...")
     steps = [
-        ("reset",  "/api/reset",  {"source": "antigravity"}),
+        ("reset",  "/api/reset",  {"source": "antigravity", "confirm": True}),
         ("ingest", "/api/ingest", {"source": "claude",      "speaker": "Atul", "date_time": "1 Jan 2027", "text": "I am using Instinct AI for research purposes only"}),
         ("ingest", "/api/ingest", {"source": "cursor",      "speaker": "Atul", "date_time": "1 Jan 2027", "text": "I use AntiGravity for coding purposes only"}),
         ("ingest", "/api/ingest", {"source": "antigravity", "speaker": "Atul", "date_time": "1 Jan 2027", "text": "I use Muse AI for video purposes only"}),

@@ -1,6 +1,6 @@
 # What Is Neuro
 
-*Grounded in `theogchallenger/neuro` (clean clone tip `c0d36d4`, latest PyPI tag `v0.3.7`, signed benchmark build `c2b3659` / `0.3.6`), plus local read-only copies of `problem.md`, `RESEARCH.md`, and `EXPERIMENTS.md`.*
+*Grounded in `theogchallenger/neuro` (current release `v0.5.0`, signed `neuro-mcp` benchmark build `c2b3659` / `0.3.6`), plus local read-only copies of `problem.md`, `RESEARCH.md`, and `EXPERIMENTS.md`.*
 
 ---
 
@@ -33,8 +33,9 @@ We claim nothing; we prove everything through research and runnable code, not wo
 | 11 | `dense` (MiniLM-L6-v2 top-5): `29.5%` `@5`, `17.1%` `@1`, `50.4%` plausible-wrong, `83.5` tok | corpus B `obs/`, `v2` | `benchmarks/unified_grader/unified_table.csv` | **PROVEN** |
 | 12 | `mem0` (OSS storage-only, up to 20 lines): `37.4%` `@5`, `17.1%` `@1`, `68.2%` plausible-wrong, `337.4` tok (`mem0_truncated_to_5`: `29.5%`) | corpus B `obs/`, `v2` | `benchmarks/unified_grader/unified_table.csv` (`infer=False`) | **PROVEN** |
 | 13 | `4.0x` less likely than Mem0 to be confidently wrong (`68.2% / 17.0% = 4.01x`) | `c2b3659` vs `mem0` (`infer=False`), corpus B `obs/`, `v2` | Derived from rows 6 and 12 in `benchmarks/unified_grader/unified_table.csv` | **PROVEN** |
-| 14 | 30-case ablation: Neuro `23/30` (`76.7%`), `0/8` wrong-recall, `7/22` FA; BM25 `13/30` (`43.3%`), `7/8` wrong-recall | `1afa775`, 10k distractors | `python3 benchmarks/ablation_benchmark.py` | **PROVEN** |
-| 15 | Unit test suite: `137` tests at `e789fa5` (`133` at `1afa775`) | `e789fa5`, `1afa775` | `python3 -m unittest discover -s tests -v` (CI: `.github/workflows/ci.yml`) | **PROVEN** |
+| 14 | 30-case ablation: Neuro `24/30` (`80.0%`), `0/8` wrong-recall, `6/22` FA (`27.3%`); BM25 `13/30` (`43.3%`), `7/8` wrong-recall | `30657bf` / `v0.5.0`, 10k distractors | `python3 benchmarks/ablation_benchmark.py` | **PROVEN** |
+| 15 | Unit test suite: `143+` tests (with new regression tests for `#45/#46/#54–#60/#63`) | `v0.5.0`+ | `python3 -m unittest discover -s tests -v` (CI: `.github/workflows/ci.yml`) | **PROVEN** |
+| 15b | `0.5.0` Split CA3/CA1 engine (`brain_memory/v10/`): `AUC=0.7653`, `g@1=46.7%`, `g@5=65.8%`, `cont@5=17.1%`, `cont@1=13.6%`, `abstain=85.7%`, `plaus_wrong=14.3%`, `leak=5.4%`, `p50=1.43 ms` | `v0.5.0`, `locomo10` (`obs + linked raw turn`, `th=0.65`) | `benchmarks/locomo_v10_summary.json` · `python3 benchmarks/locomo_v10_eval.py --data <locomo10.json> --out benchmarks/locomo_v10_summary.json` | **PROVEN** |
 | 16 | Neuro `adversarial_leak` = `27/446` (`6.1%`) | `c2b3659` (`0.3.6`), corpus B `obs/`, `v2` | `benchmarks/locomo_fact_recall/runs/2026-12-30-neuro-c2b3659-v2-summary.json` | **PARTIAL / UNKNOWN DELTA** *(local re-run without `tiktoken` returned `25/446` / `26/446`; cause unknown)* |
 | 17 | `99.96%` token reduction vs full 10k-line history | Legacy full-history comparison | Not a fair memory-system baseline (`benchmarks/token_benchmark.py` compares vs full history, not Mem0/BM25) | **UNPROVEN** *(as competitive claim — retired)* |
 | 18 | Head-to-head Zep / Letta recall or accuracy numbers | Not run | No artifact (`ZEP_API_KEY` / `APIConnectionError`) | **UNPROVEN** *(never measured)* |

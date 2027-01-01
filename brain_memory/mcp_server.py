@@ -693,6 +693,8 @@ class PersistentNeuroMCP:
             raise ValueError("text must be a string")
         if len(text.encode("utf-8")) > MAX_REMEMBER_BYTES:
             raise ValueError(f"Input exceeds max size of {MAX_REMEMBER_BYTES} bytes")
+        if text.strip() and not any(ch.isalnum() for ch in text):
+            raise ValueError("text must contain at least one alphanumeric token to be retrievable")
         with self._file_lock():
             self._sync_from_disk_unlocked()
             added, replaced = self._observe(text, session_id=session_id)
@@ -1530,8 +1532,8 @@ def main() -> None:
         if params is None:
             params = {}
 
-        # Notifications have no id and expect no response
-        if req_id is None:
+        # JSON-RPC 2.0: only a request with NO "id" member is a notification; id: null MUST get a response (#59)
+        if "id" not in req:
             continue
 
         try:
@@ -1570,9 +1572,13 @@ def main() -> None:
                         raise ValueError("top_k must be an integer between 1 and 100")
                 try:
                     if name == "neuro_remember":
-                        out = server.remember(args.get("text", ""), str(args.get("session_id", "antigravity")))
+                        if "text" not in args:
+                            raise ValueError("missing required argument: text")
+                        out = server.remember(args["text"], str(args.get("session_id", "antigravity")))
                     elif name == "neuro_recall":
-                        out = server.recall(args.get("query", ""), raw_top_k)
+                        if "query" not in args:
+                            raise ValueError("missing required argument: query")
+                        out = server.recall(args["query"], raw_top_k)
                     elif name == "neuro_stats":
                         out = server.stats()
                     elif name == "neuro_list":

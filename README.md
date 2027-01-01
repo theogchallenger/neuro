@@ -6,6 +6,8 @@ Neuro is a memory layer for AI agents that runs on your own machine. Your agent 
 
 The "or nothing" is the part the project cares about. Memory systems usually answer every query, and to the agent reading the result a confidently wrong fact looks identical to a true one. Neuro decides whether to answer before it answers: if the retrieved lines do not clear a score floor and share enough of the question's words, it returns an empty list, and the calling agent knows it has nothing rather than something plausible.
 
+The numbers immediately below are for the **`neuro-mcp` server** (build `c2b3659`, `0.3.6`, the rule-based gate that powers `neuro-mcp` today). Version `0.5.0` also ships the newer zero-rule **Split CA3/CA1 engine** (`brain_memory/v10/`) and **`neuro-ui`** live graph — see [New in 0.5.0](#new-in-050-split-ca3ca1-engine--real-time-graph-neuro-ui) below for its separate benchmark row (`benchmarks/locomo_v10_eval.py`).
+
 On LoCoMo corpus B, 1,986 questions over 2,541 memory facts, that decision costs recall: Neuro carries the right answer's words in its five returned lines (the benchmark's `top_k=5`; the server's default is 12) 12.5% of the time, and refuses 61.4% of the questions that have no answer in memory. On the same corpus plain keyword search reaches 23.8% recall and refuses nothing, and open-source Mem0 reaches 37.4% over up to 20 returned lines, its own default, so on recall Neuro is last of the three systems measured (Mem0 at five lines is 29.5%, still ahead of Neuro). All three figures are corpus B on one stop list, from `benchmarks/unified_grader/unified_table.csv`. The abstention step is hand-written rules, not the neuron simulation the package also contains; the repository's benchmark is published so all of that can be checked and argued with rather than taken on trust.
 
 One Python package, one SQLite file, CPU only, no API key, no account, nothing sent anywhere by default.
@@ -149,7 +151,7 @@ the CSV's `containment_basis` column records that, and the same run truncated to
 history, and the run files behind the numbers that moved on 29 Dec, are in
 `benchmarks/locomo_fact_recall/README.md`.
 
-On corpus B, 38.8% of the 1,515 scoreable answerable questions have a single line holding the full gold
+On corpus B, an earlier offline diagnostic reported 38.8% of 1,515 scoreable answerable questions having a single line holding the full gold answer (note: that diagnostic script is not committed in this repository, so treat it as unverified context rather than a reproduced metric).
 answer, and 50.0% can be covered by up to five lines. Those are ceilings over the corpus, not over a
 system's own returns.
 
@@ -241,8 +243,7 @@ Automatically call `neuro_remember` whenever I share durable preferences, projec
 ```
 
 ### Verify Everything Works
-`neuro-verify` prints three checks and their timings, and exits non-zero if any of them fails. It is the same
-command the install step runs.
+`neuro-verify` prints three checks and their timings, and exits non-zero if any of them fails. Run it anytime after installing to confirm your local setup works (`install.sh` and `install.ps1` print the command at the end rather than running it automatically).
 
 ---
 
@@ -304,14 +305,14 @@ Measured with `million_row_benchmark.py` (in the repository) on one CPU-only mac
 
 This is a smoke test, not a benchmark. Thirty hand-built cases on toy facts, where the question usually reuses the wording of the stored line, against 10,000 distractor lines. It exists to catch regressions in the scoring path within seconds, and it is not evidence about real use. The LoCoMo evaluation above is the real one, and on it Neuro is last of the systems measured.
 
-| Metric | **Plain SQLite BM25 (top-5)** | **Neuro, measured at `v0.3.0`** |
+| Metric | **Plain SQLite BM25 (top-5)** | **Neuro, measured at HEAD (`30657bf`)** |
 | :--- | :--- | :--- |
-| **Overall Accuracy (30 cases)** | `13/30` (`43.3%`) | **`27/30` (`90.0%`)** |
+| **Overall Accuracy (30 cases)** | `13/30` (`43.3%`) | **`24/30` (`80.0%`)** |
 | **Contradictions & Temporal (`Before`/`Now`)** | `0/10` | **`10/10` (`100%`)** |
-| **2-Hop Multi-Hop** | — | **`4/4` (`100%`)** |
+| **2-Hop Multi-Hop** | — | **`2/4` (`50.0%`)** |
 | **Unknown Wrong-Recall (Hallucinations)** | `7/8` (`87.5%`) | **`0/8` (`0.0%`)** |
-| **False-Abstain Rate (Valid Paraphrases)** | — | **`3/22` (`13.6%`)** |
-| **Avg Recall Latency (`0` LLM tokens)** | `0.13 ms` | **`3.00 ms`** |
+| **False-Abstain Rate (Valid Paraphrases)** | — | **`6/22` (`27.3%`)** |
+| **Avg Recall Latency (`0` LLM tokens)** | `0.13 ms` | **`3.06 ms`** |
 
 These eight cases test subject-absence rejection: seven ask about a subject stored under a different attribute, one about a subject absent entirely. None tests near-miss rejection, where a closely related value is stored instead - the staging port asked about the production port. This figure must not be quoted as zero hallucination.
 

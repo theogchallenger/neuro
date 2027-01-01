@@ -402,33 +402,101 @@ def _get_engine():
     return ENGINE
 
 
+MAX_BODY_BYTES = 1_048_576  # 1 MiB cap against unbounded Content-Length (#57)
+READ_TIMEOUT_SEC = 5.0
+ALLOWED_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
+
+
+def _is_loopback_host(host_header: str) -> bool:
+    if not host_header:
+        return True
+    h = host_header.strip().lower()
+    if h.startswith("["):
+        host = h.split("]")[0] + "]"
+    else:
+        host = h.split(":")[0]
+    return host in ALLOWED_LOOPBACK_HOSTS
+
+
+def _is_allowed_origin(origin_header: str) -> bool:
+    if not origin_header:
+        return True  # Non-browser CLI / local scripts send no Origin header
+    o = origin_header.strip().lower()
+    if o.startswith("http://"):
+        return _is_loopback_host(o[len("http://"):].split("/")[0])
+    return False
+
+
+class _BodyError(Exception):
+    def __init__(self, code: int, message: str):
+        self.code = code
+        self.message = message
+
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = READ_TIMEOUT_SEC
+
     def log_message(self, format, *args):
         return  # Keep terminal clean
+
+    def _check_origin_and_host(self) -> bool:
+        if not _is_loopback_host(self.headers.get("Host", "")):
+            self._send_json(403, {"error": "forbidden host"})
+            return False
+        origin = self.headers.get("Origin", "")
+        if not _is_allowed_origin(origin):
+            self._send_json(403, {"error": "forbidden origin"})
+            return False
+        return True
 
     def _send_json(self, code, payload):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin", "")
+        if origin and _is_allowed_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.end_headers()
         self.wfile.write(body)
 
     def _read_json(self):
-        length = int(self.headers.get("Content-Length", "0"))
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except (TypeError, ValueError):
+            raise _BodyError(400, "invalid Content-Length header")
+        if length < 0:
+            raise _BodyError(400, "negative Content-Length")
+        if length > MAX_BODY_BYTES:
+            raise _BodyError(413, f"payload exceeds {MAX_BODY_BYTES} bytes")
         if length == 0:
             return {}
-        return json.loads(self.rfile.read(length).decode("utf-8"))
+        try:
+            raw = self.rfile.read(length)
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+            raise _BodyError(400, "invalid JSON body")
+        if not isinstance(data, dict):
+            raise _BodyError(400, "JSON body must be an object")
+        return data
 
     def do_OPTIONS(self):
+        if not self._check_origin_and_host():
+            return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin", "")
+        if origin and _is_allowed_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
     def do_GET(self):
+        if not self._check_origin_and_host():
+            return
         if self.path == "/" or self.path == "/index.html":
             with open(INDEX_HTML, "rb") as f:
                 body = f.read()
@@ -444,7 +512,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "keep-alive")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            origin = self.headers.get("Origin", "")
+            if origin and _is_allowed_origin(origin):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
             self.end_headers()
             q = queue.Queue(maxsize=200)
             with SUB_LOCK:
@@ -472,7 +543,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global ENGINE
-        data = self._read_json()
+        if not self._check_origin_and_host():
+            return
+        try:
+            data = self._read_json()
+        except _BodyError as exc:
+            self._send_json(exc.code, {"error": exc.message})
+            return
+
         source = str(data.get("source", "ui"))
         eng = _get_engine()
         if self.path == "/api/ingest":
@@ -492,15 +570,40 @@ class Handler(BaseHTTPRequestHandler):
                 broadcast_event("ingest", res, source=source)
             self._send_json(200, res)
         elif self.path == "/api/recall":
+            raw_top_k = data.get("top_k", 5)
+            raw_thresh = data.get("threshold", 0.65)
+            if isinstance(raw_top_k, bool):
+                self._send_json(400, {"error": "top_k must be an integer"})
+                return
+            try:
+                top_k = int(raw_top_k)
+                if top_k < 1 or top_k > 50:
+                    raise ValueError("out of range")
+            except (TypeError, ValueError):
+                self._send_json(400, {"error": "top_k must be an integer between 1 and 50"})
+                return
+            if isinstance(raw_thresh, bool):
+                self._send_json(400, {"error": "threshold must be a number"})
+                return
+            try:
+                thresh = float(raw_thresh)
+                if not (0.0 <= thresh <= 1.5):
+                    raise ValueError("out of range")
+            except (TypeError, ValueError):
+                self._send_json(400, {"error": "threshold must be a number between 0.0 and 1.5"})
+                return
             res = eng.recall_with_trace(
                 query=str(data.get("query", "")),
-                top_k=int(data.get("top_k", 5)),
-                thresh=float(data.get("threshold", 0.65)),
+                top_k=top_k,
+                thresh=thresh,
                 mode=str(data.get("mode", "auto")),
             )
             broadcast_event("recall", res, source=source)
             self._send_json(200, res)
         elif self.path == "/api/reset":
+            if data.get("confirm") is not True:
+                self._send_json(400, {"error": "reset requires {\"confirm\": true}"})
+                return
             ENGINE = InstrumentedNeuroEngine(STATE_FULL)
             st = ENGINE.get_state()
             broadcast_event("reset", {"state": st}, source=source)

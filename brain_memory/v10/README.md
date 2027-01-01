@@ -11,7 +11,9 @@ Portable, local CPU, zero-dependency implementation of Neuro's **Split CA3/CA1 b
 ## Quick Start
 
 ```bash
-python3 -u server.py
+neuro-ui
+# or from the repository root:
+python3 -m brain_memory.v10.server
 ```
 
 Open `http://127.0.0.1:8765` in your browser. It starts **completely blank-slate** (0 memories).
@@ -19,7 +21,7 @@ Open `http://127.0.0.1:8765` in your browser. It starts **completely blank-slate
 To watch external AI platforms (`claude`, `cursor`, `antigravity`) call Neuro live in real time:
 
 ```bash
-python3 simulate_ai_agent.py
+python3 -m brain_memory.v10.simulate_ai_agent
 ```
 
 - **Pure graph view:** blue dots = neurons (saved memories), purple dots = shared anchor hubs, green = `ACCEPT`, amber = `ABSTAIN`.
@@ -30,7 +32,7 @@ python3 simulate_ai_agent.py
 ## Run Tests
 
 ```bash
-python3 -m unittest test_neuro_v10.py -v
+python3 -m unittest tests/test_neuro_v10.py -v
 ```
 
 ## Measured Numbers (`LoCoMo-10`, ALL 10 convs, `1,540` ans + `446` traps)

@@ -52,7 +52,7 @@ summaries in `../locomo_fact_recall/runs/`; the other four rows are unchanged by
 
 | system | containment@1 | single-line oracle | ceiling, common basis | containment@5 | lines | abstained | plausible-wrong | irrelevant-wrong | adversarial leak |
 |---|---|---|---|---|---|---|---|---|---|
-| rules gate (`neuro`) | **11.0%** | **12.4%** | **26.4%** | 12.7% | 1.16 | 60.3% | 17.9% | 21.7% | 6.7% |
+| rules gate (`neuro`, `c2b3659`) | **10.8%** | **12.2%** | — | 12.5% | 1.14 | 61.4% | 17.0% | 21.5% | 6.1% |
 | neural path (`neuro_neural`) | 18.2% | 26.4% | 26.4% | 27.5% | 4.99 | 0.0% | 81.6% | 18.4% | 43.3% |
 | BM25 | 15.6% | 23.4% | 23.4% | 23.8% | 5.00 | 0.0% | 88.6% | 11.4% | 44.4% |
 | MiniLM dense | **17.1%** | 27.2% | 27.2% | 29.5% | 5.00 | 0.0% | 50.4% | 49.6% | 24.0% |

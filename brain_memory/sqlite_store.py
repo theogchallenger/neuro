@@ -355,19 +355,40 @@ class SQLiteNeuroStore:
         ]
 
     def delete_episodes(self, ids: List[int]) -> int:
-        """Hard-delete memories by id, FTS row included. Returns the count deleted."""
+        """Hard-delete memories by id, removing their FTS5 index entries and persisting counts."""
         con = self._ensure_open()
         deleted = 0
         for i in ids:
-            cur = con.execute("DELETE FROM episodes WHERE id = ?", (int(i),))
-            con.execute("DELETE FROM episodes_fts WHERE rowid = ?", (int(i),))
+            row = con.execute("SELECT id, text FROM episodes WHERE id = ?", (int(i),)).fetchone()
+            if row is None:
+                continue
+            ep_id, ep_text = int(row[0]), str(row[1])
+            # External-content FTS5 requires the special 'delete' command (#46)
+            con.execute(
+                "INSERT INTO episodes_fts(episodes_fts, rowid, text) VALUES('delete', ?, ?)",
+                (ep_id, ep_text),
+            )
+            cur = con.execute("DELETE FROM episodes WHERE id = ?", (ep_id,))
             deleted += max(0, cur.rowcount)
-        con.commit()
-        # keep the in-memory counters honest after a delete
+        # Recompute and persist authoritative counters into meta_kv (#45)
         self._total_count = int(con.execute("SELECT COUNT(*) FROM episodes").fetchone()[0])
         self._superseded_count = int(
             con.execute("SELECT COUNT(*) FROM episodes WHERE superseded = 1").fetchone()[0]
         )
+        self._neg_count = int(
+            con.execute("SELECT COUNT(*) FROM episodes WHERE superseded = 0 AND neg = 1").fetchone()[0]
+        )
+        con.execute(
+            """
+            INSERT INTO meta_kv(k, v) VALUES
+                ('total_count', ?),
+                ('superseded_count', ?),
+                ('neg_count', ?)
+            ON CONFLICT(k) DO UPDATE SET v = excluded.v
+            """,
+            (str(self._total_count), str(self._superseded_count), str(self._neg_count)),
+        )
+        con.commit()
         return deleted
 
     def has_active_negations(self) -> bool:

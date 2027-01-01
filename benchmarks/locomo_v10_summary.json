@@ -1,0 +1,20 @@
+{
+  "engine": "brain_memory.v10.NeuroEngine",
+  "version": "0.5.0",
+  "dataset": "locomo10 (observation + linked raw turn, 10 conversations)",
+  "threshold": 0.65,
+  "answerable": 1540,
+  "unanswerable": 446,
+  "auc": 0.7653,
+  "gold_at_1": 0.4668,
+  "gold_at_5": 0.6576,
+  "containment_at_5": 0.1708,
+  "containment_at_1": 0.1364,
+  "false_abstention": 0.4442,
+  "abstain": 0.8565,
+  "plausible_wrong": 0.1435,
+  "adversarial_leak": 0.0538,
+  "p50_ms": 1.429,
+  "p95_ms": 2.345,
+  "elapsed_s": 3.26
+}
