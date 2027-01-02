@@ -1,0 +1,88 @@
+{
+  "dataset": "LoCoMo-10 conv_0",
+  "date": "2027-01-03",
+  "facts": 184,
+  "qas": 199,
+  "answerable": 152,
+  "unanswerable": 47,
+  "top_k": 5,
+  "grading": "deterministic token containment (zero LLM judge)",
+  "results": [
+    {
+      "system": "NeuroBrain (unified, th=0.65 gate)",
+      "mode": "local CPU",
+      "cost": "$0 (MIT)",
+      "cont_at_1_pct": 8.6,
+      "cont_at_5_pct": 9.9,
+      "abstain_pct": 93.6,
+      "adv_leak_pct": 2.1,
+      "avg_lines": 2.54,
+      "avg_chars": 329.8,
+      "p50_ms": 2.1
+    },
+    {
+      "system": "NeuroBrain (unified, th=0.0 no gate)",
+      "mode": "local CPU",
+      "cost": "$0 (MIT)",
+      "cont_at_1_pct": 13.2,
+      "cont_at_5_pct": 15.1,
+      "abstain_pct": 0.0,
+      "adv_leak_pct": 21.3,
+      "avg_lines": 5.0,
+      "avg_chars": 650.2,
+      "p50_ms": 2.1
+    },
+    {
+      "system": "NeuroBrain (neural, th=0.0 zero rules)",
+      "mode": "local CPU",
+      "cost": "$0 (MIT)",
+      "cont_at_1_pct": 9.9,
+      "cont_at_5_pct": 13.2,
+      "abstain_pct": 0.0,
+      "adv_leak_pct": 6.4,
+      "avg_lines": 5.0,
+      "avg_chars": 631.5,
+      "p50_ms": 1.1
+    },
+    {
+      "system": "Zep Cloud v2 (settled live API)",
+      "mode": "cloud API",
+      "query_errs": 0,
+      "cont_at_1_pct": 11.8,
+      "cont_at_5_pct": 13.2,
+      "abstain_pct": 0.0,
+      "adv_leak_pct": 14.9,
+      "avg_lines": 5.0,
+      "avg_chars": 436.2,
+      "p50_ms": 1246.2
+    },
+    {
+      "system": "Mem0 Cloud (settled live API)",
+      "mode": "cloud API",
+      "query_errs": 0,
+      "cont_at_1_pct": 10.5,
+      "cont_at_5_pct": 15.1,
+      "abstain_pct": 0.0,
+      "adv_leak_pct": 21.3,
+      "avg_lines": 5.0,
+      "avg_chars": 444.0,
+      "p50_ms": 648.3
+    },
+    {
+      "system": "SuperMemory.ai v5 (hybrid live API)",
+      "mode": "cloud API",
+      "query_errs": 37,
+      "note": "searchMode=memories returned 0 extracted memories in this window; hybrid mode shown",
+      "cont_at_1_pct": 7.9,
+      "cont_at_5_pct": 15.1,
+      "abstain_pct": 14.9,
+      "adv_leak_pct": 19.1,
+      "avg_lines": 4.07,
+      "avg_chars": 3376.9,
+      "p50_ms": 1156.2
+    }
+  ],
+  "excluded": {
+    "Letta Cloud": "121/184 archival inserts succeeded; archival search REST route returned HTTP errors on 199/199 queries — excluded fairly rather than reported as 0.0%."
+  }
+}

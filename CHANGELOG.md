@@ -4,6 +4,19 @@ Every entry here is backed by a file in this repository. Numbers come from
 `benchmarks/unified_grader/unified_table.csv` and the run files under
 `benchmarks/locomo_fact_recall/`.
 
+## 0.6.0
+
+### Added: Unified `NeuroBrain` (`brain_memory/neuro_brain/`) — Frontier Neural Memory
+
+- **4-Column Neural Cortex (`ENS-4`) + IDF-weighted ColBERT `MaxSim`** (`brain_memory/neuro_brain/cortex.py`): `29.1 MB` quantized `int8` `.npz` weights (`v5a`, `v5b`, `v5c` BiGRU, `v6`), pure NumPy offline CPU, zero PyTorch, zero regexes, zero external LLM.
+- **Shared Tiny PFC Checker Head** (`brain_memory/neuro_brain/pfc.py`, `153 KB`): cross-interaction trap check reusing `v5a`'s shared token embedding space (zero duplicate embeddings).
+- **Problem 27 — Live Continual Learning** (`brain_memory/neuro_brain/plasticity.py`): Benna-Fusi (2016) 3-beaker conserved-count cascade with Shannon context-level counting (`u1/u2/u3`) + JSON persistence (`save`/`load`). Full `LoCoMo-10` preserved (`AUC=0.7734`, `g@1=46.68%`, `g@5=65.76%`, `abst=85.87%`, `p50=2.88 ms`; Day 1 backward transfer `0.8604 -> 0.8604`, `+0.0000` forgetting).
+- **Problem 29 — Autonomous Save & Recall** (`brain_memory/neuro_brain/automem.py`, `neuro-auto` CLI): zero-rule surprise-mass importance filter, duplicate/question-echo skip, stdin JSON hook mode (`--hook-recall` / `--hook-save`), and owner-only (`0600`) live event logging.
+- **Problem 30 — Online Meaning Updates** (`brain_memory/neuro_brain/fast_memory.py`): `144 KB` surprise-gated `DeltaFastWeights` residual fast-weight memory (`0.22 ms`/update; `Slack -> Teams` error-correcting overwrite, zero forgetting on `LoCoMo-10`).
+- **Live Head-to-Head Benchmark** (`benchmarks/LIVE-5WAY-COMPARISON.md`, `benchmarks/live_5way_conv0_summary.json`): live `LoCoMo-10 conv_0` (`184` facts, `199` QAs, `top_k=5`, zero LLM judge) against Zep Cloud v2, Mem0 Cloud, and SuperMemory.ai v5 — ungated `NeuroBrain` hit `#1` `cont@1=13.2%`, tied `#1` `cont@5=15.1%`, at `2.1 ms` (`309x–593x` faster, `$0`); gated `NeuroBrain` hit `93.6%` trap abstention and `2.1%` leak (`7x–10x` safer).
+- **Issue fixes included from `main`**: `#64`–`#78` (`4493767`, `124ffc9`).
+- **Tests**: adds `tests/test_v060_neuro_brain.py` (`4` new tests -> `162` total).
+
 ## 0.5.1
 
 ### Fixed: 19 open issues (`#45`–`#63`) — security, `neuro_forget`, MCP, CI, proof docs

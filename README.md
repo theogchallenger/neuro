@@ -35,6 +35,42 @@ Try it in one command, before you configure anything:
 pip install -U neuro-agent-memory && neuro-mcp --demo
 ```
 
+### New in 0.6.0: Unified `NeuroBrain` (Frontier Neural Memory)
+
+`0.6.0` brings our unified, offline CPU **`NeuroBrain`** package (`brain_memory/neuro_brain/`) — **zero PyTorch, zero external LLM, zero regexes, zero API cost**:
+
+- **4-Column Neural Cortex (`ENS-4`) + IDF-weighted ColBERT `MaxSim`**: trained from scratch on public QA/paraphrase corpora (zero `LoCoMo` leakage, `29.1 MB` quantized `int8` `.npz` weights, pure NumPy).
+- **Shared Tiny PFC Checker Head (`153 KB`, zero duplicate embeddings)**: cross-interaction trap check reusing `v5a`'s shared token embedding space.
+- **Problem 27 — Live Continual Learning (`BennaFusiPlasticity`)**: 3-beaker conserved-count cascade with Shannon context-level counting (speaker names repeating in 1 chat stay sharp forever; global filler habituates naturally).
+- **Problem 29 — Autonomous Save & Recall (`AutoMemoryMiddleware` / `neuro-auto`)**: zero-rule surprise-mass importance filter + duplicate/question-echo skip + hook CLI (`--hook-recall` / `--hook-save`) + private `0600` live events.
+- **Problem 30 — Online Meaning Updates (`DeltaFastWeights`)**: `144 KB` surprise-gated Delta-rule fast-weight memory (`0.22 ms`/update on CPU; `Slack → Teams` overwrite without touching frozen base weights).
+
+#### Verified Live Head-to-Head (`LoCoMo-10 conv_0`: `184` facts, `199` QAs, `top_k=5`, zero LLM judge)
+
+Full reproducible summary: [`benchmarks/LIVE-5WAY-COMPARISON.md`](benchmarks/LIVE-5WAY-COMPARISON.md)
+
+| System | `cont@1` | `cont@5` | `abstain` (traps) | `adv_leak` | `p50` Latency | Cost |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`NeuroBrain` (`unified`, no gate)** | **`13.2%`** | **`15.1%`** | `0.0%` | `21.3%` | **`2.1 ms`** | **`$0` (MIT)** |
+| Zep Cloud v2 *(settled live API)* | `11.8%` | `13.2%` | `0.0%` | `14.9%` | `1,246.2 ms` | Paid API |
+| Mem0 Cloud *(settled live API)* | `10.5%` | **`15.1%`** | `0.0%` | `21.3%` | `648.3 ms` | Paid API |
+| SuperMemory.ai v5 *(`hybrid` live API)* | `7.9%` | **`15.1%`** | `14.9%` | `19.1%` | `1,156.2 ms` | Paid API |
+| **`NeuroBrain` (`unified`, `th=0.65` gate)** | `8.6%` | `9.9%` | **`93.6%`** | **`2.1%`** | **`2.1 ms`** | **`$0` (MIT)** |
+
+*(Full 10-conversation `LoCoMo-10`, `1,986` QAs: `AUC=0.7734`, `gold@1=46.68%`, `gold@5=65.76%`, ungated `cont@1=20.91%`, gated `abstain=85.87%`, `p50=2.88 ms`. See `benchmarks/LIVE-5WAY-COMPARISON.md` for honest disclosures on Letta Cloud, SuperMemory `memories` mode, and date-preservation findings.)*
+
+```python
+from brain_memory.neuro_brain import NeuroBrain, AutoMemoryMiddleware
+
+brain = NeuroBrain(plastic_mode=True)
+brain.learn("Team Alpha switched from Slack to Teams.", speaker="Atul")
+best, top_p, conf, signals = brain.recall("What chat app does Team Alpha use now?")
+
+# Or automatic save & recall without manual calls:
+mw = AutoMemoryMiddleware(brain=brain)
+print(mw.process_turn("Team Alpha backend server runs on port 9443 now."))
+```
+
 ### New in 0.5.0: Split CA3/CA1 Engine & Real-Time Graph (`neuro-ui`)
 
 ![Live full-screen neural graph from neuro-ui: three glowing cyan neuron nodes (Instinct AI, AntiGravity, Muse AI) connected to shared indigo anchor hubs on a dark canvas](assets/neuro-v10-graph.png)

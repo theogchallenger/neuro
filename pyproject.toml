@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neuro-agent-memory"
-version = "0.5.1"
+version = "0.6.0"
 description = "Local memory for AI agents. Runs on your CPU, zero LLM tokens."
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -34,6 +34,7 @@ Issues = "https://github.com/theogchallenger/neuro/issues"
 neuro-verify = "brain_memory.verify:main"
 neuro-mcp = "brain_memory.mcp_server:main"
 neuro-ui = "brain_memory.v10.server:main"
+neuro-auto = "brain_memory.neuro_brain.automem:main"
 
 [tool.setuptools.packages.find]
 include = ["brain_memory*"]
@@ -41,3 +42,4 @@ include = ["brain_memory*"]
 [tool.setuptools.package-data]
 brain_memory = ["*.npz"]
 "brain_memory.v10" = ["*.json", "*.html"]
+"brain_memory.neuro_brain" = ["weights/*.npz"]
